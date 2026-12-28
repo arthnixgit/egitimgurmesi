@@ -18,72 +18,72 @@ export type SectionDefinition = {
 export const sectionDefinitions: SectionDefinition[] = [
   {
     variantKey: "showcase-hero",
-    label: "Hero / Slider",
-    description: "Ana sayfanın yayınlanan slider verisini kullanır.",
+    label: "Ana sayfa büyük görsel alanı",
+    description: "Ana sayfanın en üstündeki kayan görseller, başlıklar ve butonlar.",
     behavior: "editable",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "logo-rail",
-    label: "Logo ve marka şeridi",
-    description: "Ana sayfadaki hareketli logo şeridi; logolar ve alternatif metinler düzenlenebilir.",
+    label: "Kayan logo şeridi",
+    description: "Ana sayfada soldan sağa kayan logolar ve görsel açıklamaları.",
     behavior: "editable",
     removable: false,
     duplicable: true
   },
   {
     variantKey: "packages-surface",
-    label: "Paket dizini çevresi",
-    description: "Paket katalog verisi kilitlidir; başlık ve açıklama düzenlenebilir.",
+    label: "Paketler listesinin başlığı",
+    description: "Paketlerin kendisi Paketler ve Satış bölümünden gelir; burada yalnızca üstteki başlık ve açıklama düzenlenir.",
     behavior: "dynamic",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "directory-intro",
-    label: "Paketler giriş alanı",
-    description: "Paketler sayfasının başlık ve açıklama bölümü.",
+    label: "Paketler sayfası giriş yazısı",
+    description: "Paketler sayfasının en üstündeki başlık ve tanıtım yazısı.",
     behavior: "editable",
     removable: false,
     duplicable: true
   },
   {
     variantKey: "guarantee-ribbon",
-    label: "Güvence şeridi",
-    description: "Paketler sayfasındaki statik güvence mesajı.",
+    label: "Güvence mesajı",
+    description: "Paketler sayfasında fiyatların altında duran güven veren kısa mesaj.",
     behavior: "editable",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "video-showcase",
-    label: "Ders vitrini kartları",
-    description: "Ana sayfadaki tanıtım videosu kartları; başlık ve kartlar düzenlenebilir.",
+    label: "Tanıtım videosu kartları",
+    description: "Ana sayfadaki video tanıtım kartlarının başlığı ve içerikleri.",
     behavior: "editable",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "feature-highlights",
-    label: "Deneyim şeridi",
-    description: "\"Seni Neler Bekliyor?\" bölümündeki etiketler ve anlatım alanları.",
+    label: "\"Seni Neler Bekliyor?\" bölümü",
+    description: "Ana sayfadaki bu başlığın altındaki etiketler ve anlatım yazıları.",
     behavior: "editable",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "contact-cta",
-    label: "İletişim çağrı alanı",
-    description: "Ana sayfa altındaki iletişim kartı; başlık, metin ve butonlar düzenlenebilir.",
+    label: "Ana sayfa iletişim kutusu",
+    description: "Ana sayfanın altındaki iletişim kartı: başlık, yazı ve butonlar.",
     behavior: "editable",
     removable: false,
     duplicable: false
   },
   {
     variantKey: "about-intro",
-    label: "Hakkımızda giriş",
-    description: "Hakkımızda sayfasının ilk anlatım alanı.",
+    label: "Hakkımızda giriş yazısı",
+    description: "Hakkımızda sayfasının en üstündeki tanıtım yazısı.",
     behavior: "editable",
     removable: false,
     duplicable: true
@@ -217,8 +217,19 @@ export function getSectionDefinition(section: AdminMarketingPageSection) {
   );
 }
 
+/**
+ * What to call a section in front of an editor.
+ *
+ * The fallback used to be the raw variant key, so the panel cheerfully showed
+ * people "showcase-hero" and "free-hub-preview" as if those were names. The
+ * registry's own label comes first now, and a code key is the last resort
+ * rather than the second.
+ */
 export function readableSectionLabel(section: AdminMarketingPageSection) {
-  return section.title || section.variantKey || section.sectionKey || "Bölüm";
+  const variantKey = section.variantKey ?? section.sectionKey;
+  const definition = sectionDefinitions.find((entry) => entry.variantKey === variantKey);
+
+  return definition?.label || section.title || variantKey || section.sectionKey || "Bölüm";
 }
 
 /**

@@ -62,21 +62,17 @@ export function WebsiteBuilderShell({
 
   return (
     <main className="admin-page-shell admin-website-builder admin-website-builder--visual">
-      <section className="admin-page-hero admin-website-builder__hero">
-        <div>
-          <span className="admin-page-eyebrow">Web Sitesi</span>
-          <h1>Web Sitesi Yönetimi</h1>
-          <p>
-            Sayfalar, bileşenler, medya, footer, ücretsiz materyaller ve revizyon akışı görsel bir
-            düzenleme yüzeyinde yönetilir.
-          </p>
-          {isBranchAdmin ? (
-            <p className="admin-website-builder__global-warning" role="status">
-              Bu alanda yapılan değişiklikler tüm genel web sitesini etkiler.
-            </p>
-          ) : null}
-        </div>
-      </section>
+      {/*
+        The page title and its description already sit in the sticky bar above.
+        Repeating them here cost roughly 400px before the first control on a
+        laptop — on a form where the preview and the fields are fighting for
+        the same screen.
+      */}
+      {isBranchAdmin ? (
+        <p className="admin-website-builder__global-warning" role="status">
+          Bu alanda yapılan değişiklikler tüm genel web sitesini etkiler.
+        </p>
+      ) : null}
 
       <BuilderToolbar
         pages={data.pages}
@@ -127,6 +123,7 @@ export function WebsiteBuilderShell({
             data={data}
             selection={selection}
             status={status}
+            selectedAreaLabel={selectedAreaLabel}
             currentPage={currentPage}
             currentSection={currentSection}
             setStaffProfiles={setStaffProfiles}
