@@ -39,7 +39,13 @@ export function isSiteSettingsArea(area: WebsiteArea) {
 }
 
 export type ResponsiveMode = "desktop" | "tablet" | "mobile";
-export type LeftPanelMode = "sayfalar" | "bolumler" | "bilesenler";
+/**
+ * The component palette ("bilesenler") was removed: every widget in the
+ * registry is locked because no public renderer exists for it, so the tab only
+ * ever offered blocks that refused to be placed. Restore the mode when a real
+ * insertable widget ships.
+ */
+export type LeftPanelMode = "sayfalar" | "bolumler";
 export type InspectorTab = "icerik" | "tasarim" | "gelismis";
 export type SaveAction = "draft" | "publish";
 export type SectionField = "eyebrow" | "title" | "body" | "media" | "button";
@@ -185,7 +191,8 @@ export type BuilderActions = {
   restoreMaterialCard: () => Promise<void>;
   deleteMaterialCard: () => Promise<void>;
   moveMaterialCard: (direction: -1 | 1) => Promise<void>;
-  saveCurrent: (action: SaveAction) => Promise<void>;
+  /** Resolves true only when the change reached the server. */
+  saveCurrent: (action: SaveAction, options?: { silent?: boolean }) => Promise<boolean>;
   discardDraft: () => Promise<void>;
   requestPreviewToken: () => Promise<void>;
   refreshPreview: () => void;

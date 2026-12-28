@@ -1,6 +1,6 @@
-import type { HomeShowcaseSlide } from "@ega/ui";
+import { isSiteRenderedPage, type HomeShowcaseSlide } from "@ega/ui";
 import type { AdminMarketingPage, AdminMarketingPageSection } from "../../../lib/auth-client";
-import type { HomeSliderPayload, SliderSettings } from "./builder-types";
+import type { HomeSliderPayload, SliderSettings, WebsiteArea } from "./builder-types";
 
 export const HOME_SLIDER_SECTION_KEY = "showcase-hero";
 
@@ -221,18 +221,78 @@ export function readableSectionLabel(section: AdminMarketingPageSection) {
   return section.title || section.variantKey || section.sectionKey || "Bölüm";
 }
 
-export function pageLabel(page: AdminMarketingPage) {
-  const labels: Record<string, string> = {
-    home: "Ana Sayfa",
-    packages: "Paketlerimiz",
-    about: "Hakkımızda",
-    freeMaterials: "Ücretsiz Materyaller",
-    academicStaff: "Akademik Kadro",
-    successStories: "Başarı Hikayeleri",
-    inPersonCoaching: "Yüz Yüze Koçluk"
-  };
+/**
+ * Page keys are kebab-case in the database ("in-person-coaching"). This map
+ * used camelCase, so four of its seven entries never matched and those pages
+ * fell back to page.title by accident.
+ */
+const PAGE_LABELS: Record<string, string> = {
+  home: "Ana Sayfa",
+  packages: "Paketlerimiz",
+  about: "Hakkımızda",
+  "free-materials": "Ücretsiz Materyaller",
+  "academic-staff": "Akademik Kadro",
+  "success-stories": "Başarılarımız",
+  "in-person-coaching": "Yüz Yüze Koçluk"
+};
 
-  return labels[page.key] ?? page.title;
+export function pageLabel(page: AdminMarketingPage) {
+  return PAGE_LABELS[page.key] ?? page.title;
+}
+
+export type PageContentSource =
+  | { editableHere: true }
+  | { editableHere: false; managedByArea: WebsiteArea | null; managedByLabel: string; note: string };
+
+/**
+ * Where a page that the public site does not read its sections from is really
+ * edited. Three of these have a working panel of their own; Yüz Yüze Koçluk is
+ * rendered from a constant in apps/web and has no editor at all.
+ */
+const PAGES_MANAGED_ELSEWHERE: Record<string, { area: WebsiteArea | null; label: string; note: string }> = {
+  "free-materials": {
+    area: "ucretsiz-materyaller",
+    label: "Ücretsiz Materyaller",
+    note: "Bu sayfanın içeriği Ücretsiz Materyaller bölümünden yönetilir."
+  },
+  "academic-staff": {
+    area: "akademik-kadro",
+    label: "Akademik Kadro",
+    note: "Bu sayfanın içeriği Akademik Kadro bölümünden yönetilir."
+  },
+  "success-stories": {
+    area: "basari-hikayeleri",
+    label: "Başarı Hikayeleri",
+    note: "Bu sayfanın içeriği Başarı Hikayeleri bölümünden yönetilir."
+  },
+  "in-person-coaching": {
+    area: null,
+    label: "",
+    note: "Bu sayfanın yazıları şu an doğrudan koddan geliyor; panelden değiştirilemez."
+  }
+};
+
+/**
+ * Whether edits made to this page's sections can ever reach a visitor. The
+ * builder used to present all seven marketing pages identically while apps/web
+ * read only three of them, so a customer could type, save, publish, and watch
+ * the live page stay exactly as it was.
+ */
+export function getPageContentSource(pageKey: string): PageContentSource {
+  if (isSiteRenderedPage(pageKey)) {
+    return { editableHere: true };
+  }
+
+  const managed = PAGES_MANAGED_ELSEWHERE[pageKey];
+
+  return {
+    editableHere: false,
+    managedByArea: managed?.area ?? null,
+    managedByLabel: managed?.label ?? "",
+    note:
+      managed?.note ??
+      "Bu sayfa web sitesinde bu panelden okunmuyor; burada yapılan değişiklikler sitede görünmez."
+  };
 }
 
 export function normalizeHomeSliderPayload(section: AdminMarketingPageSection | null | undefined): HomeSliderPayload {

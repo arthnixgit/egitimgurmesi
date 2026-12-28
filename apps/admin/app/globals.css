@@ -5302,6 +5302,29 @@ select.admin-input,
   cursor: pointer;
 }
 
+/* A marketing page the public site never reads its sections from: shown as a
+   pointer to the panel that really controls it, not as an editing target. */
+.admin-website-builder__area--elsewhere {
+  border-style: dashed;
+  opacity: 0.92;
+}
+
+.admin-website-builder__area--elsewhere strong {
+  font-weight: 600;
+}
+
+.admin-website-builder__area--elsewhere small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+  color: var(--admin-color-text-muted, #5b6b7a);
+}
+
+.admin-website-builder__area--elsewhere:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
 .admin-website-builder__area[data-active="true"] {
   border-color: rgba(15, 127, 131, 0.38);
   background: rgba(15, 127, 131, 0.1);
@@ -5767,6 +5790,19 @@ select.admin-input,
 .admin-builder-badge[data-tone="teal"] {
   color: #075f67;
   background: rgba(15, 127, 131, 0.12);
+}
+
+/* Saved but not published yet. The "blue" tone was already being set in the
+   toolbar without a rule to match, so the badge rendered unstyled. */
+.admin-builder-badge[data-tone="blue"] {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.12);
+}
+
+/* Autosave was refused and the reason is in the error banner. */
+.admin-builder-badge[data-tone="red"] {
+  color: #9f1239;
+  background: rgba(190, 18, 60, 0.12);
 }
 
 .admin-icon-button {

@@ -30,3 +30,25 @@ export type RenderableSectionVariant = (typeof RENDERABLE_SECTION_VARIANTS)[numb
 export function isRenderableSectionVariant(value: string | null | undefined): value is RenderableSectionVariant {
   return (RENDERABLE_SECTION_VARIANTS as readonly string[]).includes(value ?? "");
 }
+
+/**
+ * Marketing page keys whose stored sections the public website actually reads.
+ *
+ * The variant contract above stops the builder offering a block the site
+ * cannot render. It does not stop the builder offering a whole *page* the site
+ * never consults: apps/web reads marketing sections in `/`, `/hakkimizda` and
+ * `/paketlerimiz` only. The remaining marketing pages are either rendered from
+ * their own admin panel (free materials, academic staff, success stories) or
+ * straight from code (`/yuz-yuze-kocluk`), so text typed into their page
+ * editor is saved, published, and never seen by a visitor.
+ *
+ * Listing a page here means apps/web reads its sections. Adding one means
+ * shipping that reader first, exactly like the variant list.
+ */
+export const SITE_RENDERED_PAGE_KEYS = ["home", "about", "packages"] as const;
+
+export type SiteRenderedPageKey = (typeof SITE_RENDERED_PAGE_KEYS)[number];
+
+export function isSiteRenderedPage(value: string | null | undefined): value is SiteRenderedPageKey {
+  return (SITE_RENDERED_PAGE_KEYS as readonly string[]).includes(value ?? "");
+}
