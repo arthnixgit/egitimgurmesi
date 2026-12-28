@@ -21,6 +21,23 @@ export type CategoryTreeNode = {
   totalProductCount: number;
 };
 
+/**
+ * A reason the API will refuse to save this package, worked out before the
+ * request is sent.
+ *
+ * The API throws on the first failure it finds, so a customer filling in the
+ * form discovered the mandatory fields one rejected save at a time — and the
+ * message rendered hundreds of pixels above the button they had just pressed,
+ * so most of the time it looked as though nothing had happened at all. These
+ * mirror `validateProductBasics` in apps/api so every missing field can be
+ * listed at once, next to the button, before anything is sent.
+ */
+export type ProductSaveBlocker = {
+  /** Element id to focus, when the field is on screen. */
+  fieldId: string;
+  message: string;
+};
+
 export type ReadinessItem = {
   key:
     | "category"
@@ -451,4 +468,127 @@ function isValidHttpUrl(value: string) {
   } catch {
     return false;
   }
+}
+
+
+/**
+ * The slug rule enforced by the API (`SLUG_PATTERN` in admin-commerce.service).
+ * Lower-case words joined by single hyphens, optionally with one `--` break.
+ */
+const PRODUCT_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+
+const TURKISH_TRANSLITERATION: Record<string, string> = {
+  ı: "i",
+  İ: "i",
+  ş: "s",
+  Ş: "s",
+  ğ: "g",
+  Ğ: "g",
+  ü: "u",
+  Ü: "u",
+  ö: "o",
+  Ö: "o",
+  ç: "c",
+  Ç: "c"
+};
+
+/**
+ * Turn a package name into a URL slug the API will accept.
+ *
+ * Turkish letters are transliterated before lower-casing, because the dotted
+ * and dotless i do not round-trip through a plain toLowerCase and the slug
+ * pattern allows ASCII only.
+ */
+export function slugifyPackageName(value: string) {
+  return value
+    .replace(/[ıİşŞğĞüÜöÖçÇ]/g, (character) => TURKISH_TRANSLITERATION[character] ?? character)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * The lenient form used while someone is typing in the address box.
+ *
+ * The full slugify strips trailing hyphens, which makes a hyphen impossible to
+ * type: it disappears the moment it is entered. This keeps hyphens where they
+ * are put and only rejects characters the slug can never contain; the value is
+ * tidied properly on save.
+ */
+export function normalizeSlugInput(value: string) {
+  return value
+    .replace(/[ıİşŞğĞüÜöÖçÇ]/g, (character) => TURKISH_TRANSLITERATION[character] ?? character)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-");
+}
+
+export function isValidProductSlug(value: string | null | undefined) {
+  return PRODUCT_SLUG_PATTERN.test(value?.trim() ?? "");
+}
+
+/**
+ * A stock code derived from the package slug, so nobody has to invent one.
+ * Editors who care about their own coding scheme can still overwrite it.
+ */
+export function deriveVariantSku(productSlug: string, index: number) {
+  const base = slugifyPackageName(productSlug).toUpperCase();
+
+  return base ? `${base}-${index + 1}` : "";
+}
+
+function hasUsablePrice(value: string | null | undefined) {
+  const normalized = (value ?? "").trim().replace(/\s/g, "").replace(",", ".");
+
+  if (!normalized) {
+    return false;
+  }
+
+  return Number.isFinite(Number.parseFloat(normalized));
+}
+
+/**
+ * Everything that would make the API reject this package, in the order the
+ * form presents it. Empty means the save will get past validateProductBasics.
+ */
+export function getProductSaveBlockers(product: AdminCatalogProduct): ProductSaveBlocker[] {
+  const blockers: ProductSaveBlocker[] = [];
+
+  if (!product.name?.trim()) {
+    blockers.push({ fieldId: "productName", message: "Paket adı girilmelidir." });
+  }
+
+  if (!isValidProductSlug(product.slug)) {
+    blockers.push({
+      fieldId: "productSlug",
+      message: "Bağlantı adresi küçük harf, rakam ve tire içermelidir (örn. yks-aylik-kocluk)."
+    });
+  }
+
+  if (!product.variants.length) {
+    blockers.push({ fieldId: "productVariants", message: "Paket en az bir seçenek içermelidir." });
+    return blockers;
+  }
+
+  product.variants.forEach((variant, index) => {
+    const which = product.variants.length > 1 ? `${index + 1}. seçenek: ` : "";
+
+    if (!variant.title?.trim()) {
+      blockers.push({ fieldId: `variantTitle-${index}`, message: `${which}seçenek başlığı girilmelidir.` });
+    }
+
+    if (!variant.sku?.trim()) {
+      blockers.push({ fieldId: `variantSku-${index}`, message: `${which}stok kodu girilmelidir.` });
+    }
+
+    if (!hasUsablePrice(variant.price)) {
+      blockers.push({ fieldId: `variantPrice-${index}`, message: `${which}fiyat girilmelidir.` });
+    }
+  });
+
+  return blockers;
 }

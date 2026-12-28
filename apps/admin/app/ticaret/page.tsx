@@ -46,6 +46,8 @@ import {
   getCanonicalCategoryHref,
   getCardContentWarnings,
   getDefaultCommerceTab,
+  deriveVariantSku,
+  getProductSaveBlockers,
   getProductCategoryPath,
   getPublishReadiness,
   getPublicSubcategoryFilterId,
@@ -54,7 +56,10 @@ import {
   getSubcategoriesForRoot,
   normalizeCategoryForSave,
   normalizeProductForSave,
+  normalizeSlugInput,
+  slugifyPackageName,
   type CategoryTreeNode,
+  type ProductSaveBlocker,
   type ReadinessItem,
   type CommerceTabKey
 } from "../../lib/commerce-catalog-ui";
@@ -236,6 +241,9 @@ export default function AdminCommercePage() {
   const [productDraft, setProductDraft] = useState<AdminCatalogProduct>(createEmptyProduct());
   const [categorySnapshot, setCategorySnapshot] = useState(() => snapshotCategory(createEmptyCategory()));
   const [productSnapshot, setProductSnapshot] = useState(() => snapshotProduct(createEmptyProduct()));
+  // Everything the API would reject, worked out before the request is sent so
+  // the editor sees all of it at once rather than one rejected save at a time.
+  const [saveBlockers, setSaveBlockers] = useState<ProductSaveBlocker[]>([]);
   const [expandedRootSlug, setExpandedRootSlug] = useState("");
   const [productRootFilter, setProductRootFilter] = useState("");
   const [productSubcategoryFilter, setProductSubcategoryFilter] = useState("");
@@ -606,6 +614,7 @@ export default function AdminCommercePage() {
       return false;
     }
 
+    setSaveBlockers([]);
     const nextProduct = { ...createEmptyProduct(), categorySlug };
     const root = getRootForCategory(categories, categorySlug);
     setSelectedProductId("new");
@@ -705,14 +714,56 @@ export default function AdminCommercePage() {
     }
   }
 
+  /**
+   * Take the editor to the field that is holding the save up. Without this the
+   * explanation and the field it refers to can be several screens apart on a
+   * form this tall.
+   */
+  function focusField(fieldId: string) {
+    const field = document.getElementById(fieldId);
+
+    if (!field) {
+      return;
+    }
+
+    field.scrollIntoView({ behavior: "smooth", block: "center" });
+    field.focus({ preventScroll: true });
+  }
+
   async function handleSaveProduct(nextPublishStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED" = "DRAFT") {
+    // Fill in what the panel can work out itself, so nobody is asked to invent
+    // a URL slug or a stock code.
+    const typedSlug = productDraft.slug?.trim();
+    const slug = slugifyPackageName(typedSlug || productDraft.name || "");
+    const prepared: AdminCatalogProduct = {
+      ...productDraft,
+      slug,
+      variants: productDraft.variants.map((variant, index) => ({
+        ...variant,
+        sku: variant.sku?.trim() || deriveVariantSku(slug, index)
+      }))
+    };
+
+    const blockers = getProductSaveBlockers(prepared);
+
+    if (blockers.length > 0) {
+      setProductDraft(prepared);
+      setSaveBlockers(blockers);
+      setError("");
+      setSuccess("");
+      focusField(blockers[0].fieldId);
+      return;
+    }
+
+    setProductDraft(prepared);
+    setSaveBlockers([]);
     setSaving(true);
     setError("");
     setSuccess("");
 
     try {
       const payload = normalizeProductDraft({
-        ...productDraft,
+        ...prepared,
         publishStatus: nextPublishStatus
       });
       const saved = payload.id
@@ -1011,7 +1062,11 @@ export default function AdminCommercePage() {
             </div>
           </div>
 
-          {error ? <div className="admin-message admin-message--error">{error}</div> : null}
+          {error ? (
+            <div className="admin-message admin-message--error" role="alert" ref={scrollIntoViewOnMount}>
+              {error}
+            </div>
+          ) : null}
           {success ? <div className="admin-message admin-message--success">{success}</div> : null}
             </>
           ) : null}
@@ -1161,6 +1216,7 @@ export default function AdminCommercePage() {
                   previewProduct={previewProduct}
                   previewMode={previewMode}
                   saving={saving}
+                  saveBlockers={saveBlockers}
                   onPreviewModeChange={setPreviewMode}
                   onChange={setProductDraft}
                   onSave={handleSaveProduct}
@@ -1882,6 +1938,7 @@ function ProductForm({
   previewProduct,
   previewMode,
   saving,
+  saveBlockers,
   onPreviewModeChange,
   onChange,
   onSave,
@@ -1896,6 +1953,7 @@ function ProductForm({
   previewProduct: PackageCardProduct;
   previewMode: "desktop" | "mobile";
   saving: boolean;
+  saveBlockers: ProductSaveBlocker[];
   onPreviewModeChange: (mode: "desktop" | "mobile") => void;
   onChange: (nextValue: AdminCatalogProduct) => void;
   onSave: (nextPublishStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED") => void;
@@ -2082,6 +2140,17 @@ function ProductForm({
         </div>
       </div>
 
+      {saveBlockers.length > 0 ? (
+        <div className="admin-message admin-message--error" role="alert">
+          <strong>Kaydetmek için şunlar gerekli:</strong>
+          <ul className="admin-blocker-list">
+            {saveBlockers.map((blocker) => (
+              <li key={blocker.fieldId}>{blocker.message}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {categoryPath.hasMissingSubcategory ? (
         <div className="admin-message admin-message--error">Alt kategori ataması eksik</div>
       ) : null}
@@ -2135,22 +2204,35 @@ function ProductForm({
             </select>
           </div>
           <div className="admin-field">
-            <label htmlFor="productName">Paket Adı</label>
+            <label htmlFor="productName">Paket Adı *</label>
             <input
               id="productName"
               className="admin-input"
+              required
               value={draft.name}
-              onChange={(event) => onChange({ ...draft, name: event.target.value })}
+              onChange={(event) => {
+                const name = event.target.value;
+                // The address follows the name until someone edits it by hand,
+                // and never changes under a package that is already published
+                // at a known URL.
+                const shouldFollowName = !draft.id && draft.slug === slugifyPackageName(draft.name);
+
+                onChange({ ...draft, name, slug: shouldFollowName ? slugifyPackageName(name) : draft.slug });
+              }}
             />
           </div>
           <div className="admin-field">
-            <label htmlFor="productSlug">Slug</label>
+            <label htmlFor="productSlug">Bağlantı adresi *</label>
             <input
               id="productSlug"
               className="admin-input"
+              required
               value={draft.slug}
-              onChange={(event) => onChange({ ...draft, slug: event.target.value })}
+              onChange={(event) => onChange({ ...draft, slug: normalizeSlugInput(event.target.value) })}
             />
+            <small className="admin-field__hint">
+              egitimgurmesi.com/paketlerimiz/{draft.slug || "paket-adresi"}
+            </small>
           </div>
           <div className="admin-field">
             <label htmlFor="productType">Paket Türü</label>
@@ -2217,6 +2299,229 @@ function ProductForm({
             value={draft.shortDescription ?? ""}
             onChange={(event) => onChange({ ...draft, shortDescription: event.target.value })}
           />
+        </div>
+      </section>
+
+      <section className="admin-subpanel">
+        <div className="admin-toolbar admin-toolbar--split">
+          <div className="admin-editor-meta">
+            <span className="admin-badge">Step 2 — Fiyat ve Paket Seçenekleri</span>
+            <span className="admin-editor-meta__text">
+              Her paket en az bir seçeneğe sahip olmalıdır
+            </span>
+          </div>
+          <button
+            className="admin-button--ghost"
+            type="button"
+            onClick={() => onChange({ ...draft, variants: [...draft.variants, createEmptyVariant()] })}
+          >
+            Varyant Ekle
+          </button>
+        </div>
+
+        <div className="admin-stack">
+          {draft.variants.map((variant, index) => (
+            <div key={variant.id ?? `variant-${index}`} className="admin-nested-card">
+              <div className="admin-toolbar admin-toolbar--split">
+                <strong>Varyant {index + 1}</strong>
+                <button
+                  className="admin-button--ghost"
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      ...draft,
+                      variants: draft.variants.filter((_, entryIndex) => entryIndex !== index)
+                    })
+                  }
+                >
+                  Kaldır
+                </button>
+              </div>
+
+              <div className="admin-form-grid">
+                <div className="admin-field">
+                  <label htmlFor={`variantTitle-${index}`}>Başlık *</label>
+                  <input
+                    id={`variantTitle-${index}`}
+                    className="admin-input"
+                    required
+                    value={variant.title}
+                    onChange={(event) => updateVariant(index, { ...variant, title: event.target.value })}
+                  />
+                </div>
+                <div className="admin-field">
+                  <label htmlFor={`variantSku-${index}`}>Stok kodu (SKU) *</label>
+                  <input
+                    id={`variantSku-${index}`}
+                    className="admin-input"
+                    required
+                    value={variant.sku}
+                    onChange={(event) => updateVariant(index, { ...variant, sku: event.target.value })}
+                  />
+                  <small className="admin-field__hint">
+                    Boş bırakırsanız paketin bağlantı adresinden otomatik üretilir.
+                  </small>
+                </div>
+                <div className="admin-field">
+                  <label>Fiyat Etiketi</label>
+                  <input
+                    className="admin-input"
+                    value={variant.billingLabel ?? ""}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, billingLabel: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="admin-field">
+                  <label htmlFor={`variant-price-note-${index}`}>Fiyat Notu</label>
+                  <input
+                    id={`variant-price-note-${index}`}
+                    className="admin-input"
+                    maxLength={40}
+                    placeholder="Örn. İlk ay %20 indirimli"
+                    value={variant.priceNote ?? ""}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, priceNote: event.target.value })
+                    }
+                  />
+                  <small>
+                    Kartta fiyatın yanında görünür. 3–5 kelime, en fazla 40 karakter ({(variant.priceNote ?? "").length}/40).
+                  </small>
+                </div>
+                <div className="admin-field">
+                  <label htmlFor={`variantPrice-${index}`}>Fiyat *</label>
+                  <input
+                    id={`variantPrice-${index}`}
+                    className="admin-input"
+                    required
+                    value={variant.price}
+                    onChange={(event) => updateVariant(index, { ...variant, price: event.target.value })}
+                  />
+                </div>
+                <div className="admin-field">
+                  <label>Eski Fiyat</label>
+                  <input
+                    className="admin-input"
+                    value={variant.compareAtPrice ?? ""}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, compareAtPrice: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="admin-field">
+                  <label>Para Birimi</label>
+                  <select
+                    className="admin-input admin-select"
+                    value={variant.currency ?? "TRY"}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, currency: event.target.value })
+                    }
+                  >
+                    {currencyOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {labelFrom(currencyLabels, option)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="admin-field">
+                  <label>Taksit Sayısı</label>
+                  <input
+                    className="admin-input"
+                    type="number"
+                    value={variant.installmentCount ?? 0}
+                    onChange={(event) =>
+                      updateVariant(index, {
+                        ...variant,
+                        installmentCount: Number(event.target.value)
+                      })
+                    }
+                  />
+                </div>
+                <div className="admin-field">
+                  <label>Sıra</label>
+                  <input
+                    className="admin-input"
+                    type="number"
+                    value={variant.sortOrder ?? 0}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, sortOrder: Number(event.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="admin-inline-checks">
+                <label className="admin-check admin-check--inline">
+                  <input
+                    type="checkbox"
+                    checked={variant.isDefault ?? index === 0}
+                    onChange={(event) =>
+                      onChange({
+                        ...draft,
+                        variants: draft.variants.map((entry, entryIndex) => ({
+                          ...entry,
+                          isDefault: entryIndex === index ? event.target.checked : false
+                        }))
+                      })
+                    }
+                  />
+                  <span>Varsayılan varyant</span>
+                </label>
+                <label className="admin-check admin-check--inline">
+                  <input
+                    type="checkbox"
+                    checked={variant.isActive ?? true}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, isActive: event.target.checked })
+                    }
+                  />
+                  <span>Aktif</span>
+                </label>
+                <label className="admin-check admin-check--inline">
+                  <input
+                    type="checkbox"
+                    checked={variant.hasInstallments ?? false}
+                    onChange={(event) =>
+                      updateVariant(index, { ...variant, hasInstallments: event.target.checked })
+                    }
+                  />
+                  <span>Taksitli satış</span>
+                </label>
+              </div>
+
+              {canShowExternalMapping ? (
+                <div className="admin-form-grid">
+                  <div className="admin-field">
+                    <label>Unikazan Paket ID</label>
+                    <input
+                      className="admin-input"
+                      value={variant.externalProductId ?? ""}
+                      onChange={(event) =>
+                        updateVariant(index, {
+                          ...variant,
+                          externalProductId: event.target.value
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="admin-field">
+                    <label>Unikazan Seçenek ID</label>
+                    <input
+                      className="admin-input"
+                      value={variant.externalVariantId ?? ""}
+                      onChange={(event) =>
+                        updateVariant(index, {
+                          ...variant,
+                          externalVariantId: event.target.value
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ))}
         </div>
       </section>
 
@@ -2497,220 +2802,6 @@ function ProductForm({
         />
         <span>Öne çıkan ürün olarak işaretle</span>
       </label>
-
-      <section className="admin-subpanel">
-        <div className="admin-toolbar admin-toolbar--split">
-          <div className="admin-editor-meta">
-            <span className="admin-badge">Step 2 — Fiyat ve Paket Seçenekleri</span>
-            <span className="admin-editor-meta__text">
-              Her paket en az bir seçeneğe sahip olmalıdır
-            </span>
-          </div>
-          <button
-            className="admin-button--ghost"
-            type="button"
-            onClick={() => onChange({ ...draft, variants: [...draft.variants, createEmptyVariant()] })}
-          >
-            Varyant Ekle
-          </button>
-        </div>
-
-        <div className="admin-stack">
-          {draft.variants.map((variant, index) => (
-            <div key={variant.id ?? `variant-${index}`} className="admin-nested-card">
-              <div className="admin-toolbar admin-toolbar--split">
-                <strong>Varyant {index + 1}</strong>
-                <button
-                  className="admin-button--ghost"
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      ...draft,
-                      variants: draft.variants.filter((_, entryIndex) => entryIndex !== index)
-                    })
-                  }
-                >
-                  Kaldır
-                </button>
-              </div>
-
-              <div className="admin-form-grid">
-                <div className="admin-field">
-                  <label>Başlık</label>
-                  <input
-                    className="admin-input"
-                    value={variant.title}
-                    onChange={(event) => updateVariant(index, { ...variant, title: event.target.value })}
-                  />
-                </div>
-                <div className="admin-field">
-                  <label>SKU</label>
-                  <input
-                    className="admin-input"
-                    value={variant.sku}
-                    onChange={(event) => updateVariant(index, { ...variant, sku: event.target.value })}
-                  />
-                </div>
-                <div className="admin-field">
-                  <label>Fiyat Etiketi</label>
-                  <input
-                    className="admin-input"
-                    value={variant.billingLabel ?? ""}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, billingLabel: event.target.value })
-                    }
-                  />
-                </div>
-                <div className="admin-field">
-                  <label htmlFor={`variant-price-note-${index}`}>Fiyat Notu</label>
-                  <input
-                    id={`variant-price-note-${index}`}
-                    className="admin-input"
-                    maxLength={40}
-                    placeholder="Örn. İlk ay %20 indirimli"
-                    value={variant.priceNote ?? ""}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, priceNote: event.target.value })
-                    }
-                  />
-                  <small>
-                    Kartta fiyatın yanında görünür. 3–5 kelime, en fazla 40 karakter ({(variant.priceNote ?? "").length}/40).
-                  </small>
-                </div>
-                <div className="admin-field">
-                  <label>Fiyat</label>
-                  <input
-                    className="admin-input"
-                    value={variant.price}
-                    onChange={(event) => updateVariant(index, { ...variant, price: event.target.value })}
-                  />
-                </div>
-                <div className="admin-field">
-                  <label>Eski Fiyat</label>
-                  <input
-                    className="admin-input"
-                    value={variant.compareAtPrice ?? ""}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, compareAtPrice: event.target.value })
-                    }
-                  />
-                </div>
-                <div className="admin-field">
-                  <label>Para Birimi</label>
-                  <select
-                    className="admin-input admin-select"
-                    value={variant.currency ?? "TRY"}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, currency: event.target.value })
-                    }
-                  >
-                    {currencyOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {labelFrom(currencyLabels, option)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="admin-field">
-                  <label>Taksit Sayısı</label>
-                  <input
-                    className="admin-input"
-                    type="number"
-                    value={variant.installmentCount ?? 0}
-                    onChange={(event) =>
-                      updateVariant(index, {
-                        ...variant,
-                        installmentCount: Number(event.target.value)
-                      })
-                    }
-                  />
-                </div>
-                <div className="admin-field">
-                  <label>Sıra</label>
-                  <input
-                    className="admin-input"
-                    type="number"
-                    value={variant.sortOrder ?? 0}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, sortOrder: Number(event.target.value) })
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="admin-inline-checks">
-                <label className="admin-check admin-check--inline">
-                  <input
-                    type="checkbox"
-                    checked={variant.isDefault ?? index === 0}
-                    onChange={(event) =>
-                      onChange({
-                        ...draft,
-                        variants: draft.variants.map((entry, entryIndex) => ({
-                          ...entry,
-                          isDefault: entryIndex === index ? event.target.checked : false
-                        }))
-                      })
-                    }
-                  />
-                  <span>Varsayılan varyant</span>
-                </label>
-                <label className="admin-check admin-check--inline">
-                  <input
-                    type="checkbox"
-                    checked={variant.isActive ?? true}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, isActive: event.target.checked })
-                    }
-                  />
-                  <span>Aktif</span>
-                </label>
-                <label className="admin-check admin-check--inline">
-                  <input
-                    type="checkbox"
-                    checked={variant.hasInstallments ?? false}
-                    onChange={(event) =>
-                      updateVariant(index, { ...variant, hasInstallments: event.target.checked })
-                    }
-                  />
-                  <span>Taksitli satış</span>
-                </label>
-              </div>
-
-              {canShowExternalMapping ? (
-                <div className="admin-form-grid">
-                  <div className="admin-field">
-                    <label>Unikazan Paket ID</label>
-                    <input
-                      className="admin-input"
-                      value={variant.externalProductId ?? ""}
-                      onChange={(event) =>
-                        updateVariant(index, {
-                          ...variant,
-                          externalProductId: event.target.value
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="admin-field">
-                    <label>Unikazan Seçenek ID</label>
-                    <input
-                      className="admin-input"
-                      value={variant.externalVariantId ?? ""}
-                      onChange={(event) =>
-                        updateVariant(index, {
-                          ...variant,
-                          externalVariantId: event.target.value
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </section>
 
       <section className="admin-subpanel">
         <div className="admin-toolbar admin-toolbar--split">
@@ -3278,6 +3369,17 @@ function resequenceProductFeatures(features: AdminCatalogFeature[]) {
     ...feature,
     sortOrder: (index + 1) * 10
   }));
+}
+
+/**
+ * A callback ref that brings a message into view as soon as it appears.
+ *
+ * Save errors render in the page header, which on a package form this tall is
+ * several hundred pixels above the button that triggered them — far enough
+ * that pressing Save looked like it had done nothing at all.
+ */
+function scrollIntoViewOnMount(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function createEmptyProduct(): AdminCatalogProduct {

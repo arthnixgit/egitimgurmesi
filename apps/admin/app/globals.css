@@ -5304,6 +5304,27 @@ select.admin-input,
 
 /* A marketing page the public site never reads its sections from: shown as a
    pointer to the panel that really controls it, not as an editing target. */
+/* Everything holding a package save up, listed together under the buttons
+   that triggered it rather than one server rejection at a time. */
+.admin-blocker-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.admin-blocker-list li + li {
+  margin-top: 2px;
+}
+
+/* Short guidance under a field, for the values the panel derives itself. */
+.admin-field__hint {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.45;
+  color: var(--admin-muted, #5b6b7a);
+  overflow-wrap: anywhere;
+}
+
 .admin-website-builder__area--elsewhere {
   border-style: dashed;
   opacity: 0.92;
