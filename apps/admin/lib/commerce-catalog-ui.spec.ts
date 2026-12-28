@@ -8,8 +8,13 @@ import {
   getCardContentWarnings,
   getCanonicalCategoryHref,
   getProductCategoryPath,
+  getProductSaveBlockers,
   getPublishReadiness,
   getSubcategoriesForRoot,
+  deriveVariantSku,
+  isValidProductSlug,
+  normalizeSlugInput,
+  slugifyPackageName,
   normalizeCategoryForSave,
   normalizeProductForSave,
   shouldClearStaffSessionForCommerceError
@@ -348,3 +353,96 @@ function variant(input: Partial<AdminCatalogProduct["variants"][number]>): Admin
     externalVariantId: input.externalVariantId ?? null
   };
 }
+
+/**
+ * The API throws on the first validation failure, so before these helpers the
+ * only way to learn what a package needed was to be rejected once per missing
+ * field — with the message rendered far above the button that was pressed.
+ */
+describe("package save blockers", () => {
+  // Mirrors SLUG_PATTERN in apps/api/src/admin-commerce/admin-commerce.service.ts.
+  const apiSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+
+  it("turns a Turkish package name into a slug the API accepts", () => {
+    const slug = slugifyPackageName("YKS Aylık Koçluk Paketi");
+
+    assert.equal(slug, "yks-aylik-kocluk-paketi");
+    assert.match(slug, apiSlugPattern);
+  });
+
+  it("transliterates every Turkish letter rather than dropping it", () => {
+    assert.equal(slugifyPackageName("Şubat Çalışma Günlüğü ve İngilizce"), "subat-calisma-gunlugu-ve-ingilizce");
+    assert.match(slugifyPackageName("Şubat Çalışma Günlüğü ve İngilizce"), apiSlugPattern);
+  });
+
+  it("collapses punctuation and spacing instead of producing an invalid slug", () => {
+    assert.equal(slugifyPackageName("  LGS — 2026 / Tam Paket!!  "), "lgs-2026-tam-paket");
+    assert.match(slugifyPackageName("  LGS — 2026 / Tam Paket!!  "), apiSlugPattern);
+    assert.equal(isValidProductSlug("Yks Kocluk"), false);
+    assert.equal(isValidProductSlug("yks-kocluk"), true);
+  });
+
+  it("lets a hyphen survive being typed", () => {
+    // The full slugify strips trailing hyphens, so using it on every keystroke
+    // made "-" impossible to enter: yks- became yks, and the next letter
+    // produced yksa.
+    assert.equal(normalizeSlugInput("yks-"), "yks-");
+    assert.equal(normalizeSlugInput("yks-aylik"), "yks-aylik");
+    assert.equal(normalizeSlugInput("YKS Aylık"), "yks-aylik");
+    assert.equal(normalizeSlugInput("yks!"), "yks-");
+  });
+
+  it("tidies a half-typed address when the package is saved", () => {
+    assert.equal(slugifyPackageName("yks--"), "yks");
+    assert.equal(slugifyPackageName("-yks-aylik-"), "yks-aylik");
+  });
+
+  it("derives a stock code from the package address", () => {
+    assert.equal(deriveVariantSku("yks-aylik-kocluk", 0), "YKS-AYLIK-KOCLUK-1");
+    assert.equal(deriveVariantSku("yks-aylik-kocluk", 2), "YKS-AYLIK-KOCLUK-3");
+    assert.equal(deriveVariantSku("", 0), "");
+  });
+
+  it("passes a package that is ready to save", () => {
+    assert.deepEqual(getProductSaveBlockers(productDraft({})), []);
+  });
+
+  it("reports every missing field at once rather than one per rejected save", () => {
+    const blockers = getProductSaveBlockers(
+      productDraft({
+        name: "",
+        slug: "",
+        variants: [variant({ title: "", sku: "", price: "" })]
+      })
+    );
+
+    assert.deepEqual(
+      blockers.map((blocker) => blocker.fieldId),
+      ["productName", "productSlug", "variantTitle-0", "variantSku-0", "variantPrice-0"]
+    );
+  });
+
+  it("points at the option that is incomplete when there are several", () => {
+    const blockers = getProductSaveBlockers(
+      productDraft({
+        variants: [variant({}), variant({ id: "variant_2", title: "", price: "" })]
+      })
+    );
+
+    assert.deepEqual(
+      blockers.map((blocker) => blocker.fieldId),
+      ["variantTitle-1", "variantPrice-1"]
+    );
+    assert.match(blockers[0].message, /2\. seçenek/);
+  });
+
+  it("accepts a comma decimal, which Turkish keyboards produce", () => {
+    assert.deepEqual(getProductSaveBlockers(productDraft({ variants: [variant({ price: "1499,90" })] })), []);
+  });
+
+  it("refuses a package with no options at all", () => {
+    const blockers = getProductSaveBlockers(productDraft({ variants: [] }));
+
+    assert.deepEqual(blockers.map((blocker) => blocker.fieldId), ["productVariants"]);
+  });
+});
