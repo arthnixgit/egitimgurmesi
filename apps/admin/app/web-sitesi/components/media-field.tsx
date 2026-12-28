@@ -156,8 +156,9 @@ export function MediaField({
 
         {onAltTextChange ? (
           <label className="admin-builder-field">
-            <span>Alt metin</span>
+            <span>Görsel açıklaması</span>
             <input value={altText ?? ""} onChange={(event) => onAltTextChange(event.target.value)} />
+            <small>Görsel yüklenmediğinde gösterilir ve görme engelli ziyaretçilere okunur.</small>
           </label>
         ) : null}
 
@@ -165,7 +166,7 @@ export function MediaField({
           <details className="admin-builder-advanced">
             <summary>Gelişmiş · Harici Medya Bağlantısı</summary>
             <label className="admin-builder-field">
-              <span>Harici medya URL</span>
+              <span>Başka bir sitedeki görselin adresi</span>
               <input value={value ?? ""} onChange={(event) => onChange(event.target.value, null)} placeholder="https://..." />
             </label>
           </details>

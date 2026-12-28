@@ -30,10 +30,16 @@ import { RevisionPanel } from "./revision-panel";
 import { NavbarBrandControls, TypographyPanel } from "./presentation-panels";
 import { StaffPanel } from "./staff-editor";
 
+/** Areas where the inspector is genuinely editing one section of a page. */
+function isSectionArea(area: WebsiteSelection["selectedArea"]) {
+  return area === "sayfalar" || area === "ana-sayfa-slideri";
+}
+
 export function BuilderInspector({
   data,
   selection,
   status,
+  selectedAreaLabel,
   currentPage,
   currentSection,
   setStaffProfiles,
@@ -43,6 +49,7 @@ export function BuilderInspector({
   data: WebsiteBuilderData;
   selection: WebsiteSelection;
   status: BuilderStatus;
+  selectedAreaLabel: string;
   currentPage: AdminMarketingPage | null;
   currentSection: AdminMarketingPageSection | null;
   setStaffProfiles: Dispatch<SetStateAction<AdminStaffProfilesDocument>>;
@@ -53,7 +60,16 @@ export function BuilderInspector({
     <aside className="admin-website-builder__right" aria-label="Seçili bölüm ayarları">
       <header className="admin-builder-inspector__header">
         <span>Ayarlar</span>
-        <h2>{currentSection ? readableSectionLabel(currentSection) : "Seçim"}</h2>
+        {/*
+          currentSection survives a move to a site-wide area, so this used to
+          head the site settings with whatever hero slide was last open — the
+          panel named a thing the fields below had nothing to do with.
+        */}
+        <h2>
+          {isSectionArea(selection.selectedArea) && currentSection
+            ? readableSectionLabel(currentSection)
+            : selectedAreaLabel}
+        </h2>
       </header>
 
       <div className="admin-builder-panel-tabs" role="tablist" aria-label="Ayar sekmeleri">
@@ -175,9 +191,9 @@ function BrandSettingsPanel({ settings, actions }: { settings: AdminSiteSettings
     },
     {
       key: "logoFooterUrl",
-      label: "Footer logo",
+      label: "Alt bilgi logosu",
       description: "Web sitesinin alt bilgi alanında kullanılır.",
-      usage: "Footer marka kolonu",
+      usage: "Sayfa altındaki marka alanı",
       dimensions: "229x121 px",
       fallbackUrl: "/branding/ega-logo-official.png",
       canApplyToAll: true
@@ -291,11 +307,12 @@ function FooterSettingsPanel({ settings, actions }: { settings: AdminSiteSetting
   return (
     <div className="admin-website-builder__form">
       <label className="admin-builder-field">
-        <span>Görünen telefon</span>
+        <span>Telefon (sitede görünen hâli)</span>
         <input value={settings.displayPhone} onChange={(event) => actions.updateSetting("displayPhone", event.target.value)} />
       </label>
       <label className="admin-builder-field">
-        <span>E.164 telefon</span>
+        <span>Telefon (tıklanabilir numara)</span>
+        <small>Ülke koduyla ve boşluksuz yazın: +905551234567</small>
         <input value={settings.canonicalPhone} onChange={(event) => actions.updateSetting("canonicalPhone", event.target.value)} />
       </label>
       <label className="admin-builder-field">
@@ -303,7 +320,7 @@ function FooterSettingsPanel({ settings, actions }: { settings: AdminSiteSetting
         <input value={settings.supportWhatsappNumber} onChange={(event) => actions.updateSetting("supportWhatsappNumber", event.target.value)} />
       </label>
       <label className="admin-builder-field">
-        <span>WhatsApp mesajı</span>
+        <span>WhatsApp'a tıklayınca yazılacak hazır mesaj</span>
         <textarea value={settings.whatsappMessage} onChange={(event) => actions.updateSetting("whatsappMessage", event.target.value)} />
       </label>
       <div className="admin-website-builder__preview-links">
@@ -311,7 +328,7 @@ function FooterSettingsPanel({ settings, actions }: { settings: AdminSiteSetting
         <a href={settings.whatsappHref} target="_blank" rel="noreferrer">WhatsApp önizlemesini aç</a>
       </div>
       <label className="admin-builder-field">
-        <span>Footer marka açıklaması</span>
+        <span>Alt bilgi tanıtım yazısı</span>
         <textarea value={settings.footerBrandDescription} onChange={(event) => actions.updateSetting("footerBrandDescription", event.target.value)} />
       </label>
       <label className="admin-builder-field">
@@ -368,7 +385,7 @@ function NavigationPanel({ navigation, actions }: { navigation: AdminNavigationM
             <input value={item.label} onChange={(event) => actions.updateNavigationItem(index, { label: event.target.value })} />
           </label>
           <label className="admin-builder-field">
-            <span>Hedef</span>
+            <span>Tıklayınca gidilecek adres</span>
             <input value={item.href} onChange={(event) => actions.updateNavigationItem(index, { href: event.target.value })} />
           </label>
           <label className="admin-builder-field">
@@ -540,9 +557,9 @@ function PageInspector({
             value={String(style.tone ?? "teal")}
             onChange={(event) => actions.updateSection({ payload: { ...payload, style: { ...style, tone: event.target.value } } })}
           >
-            <option value="teal">Teal</option>
+            <option value="teal">Turkuaz</option>
             <option value="blue">Mavi</option>
-            <option value="amber">Amber</option>
+            <option value="amber">Turuncu</option>
           </select>
         </label>
         <label className="admin-builder-field">
@@ -576,7 +593,8 @@ function PageInspector({
     return (
       <div className="admin-website-builder__form">
         <label className="admin-builder-field">
-          <span>Anchor ID</span>
+          <span>Bölüm bağlantı adı (ileri düzey)</span>
+          <small>Sayfa içinde bu bölüme bağlantı vermek için kullanılır. Boş bırakabilirsiniz.</small>
           <input
             value={String(payload.anchorId ?? "")}
             onChange={(event) =>
@@ -589,7 +607,7 @@ function PageInspector({
           Bölüm aktif
         </label>
         <details className="admin-builder-advanced">
-          <summary>Teknik payload önizlemesi</summary>
+          <summary>Teknik veri (geliştirici görünümü)</summary>
           <pre>{JSON.stringify(section.payload ?? {}, null, 2)}</pre>
         </details>
       </div>
@@ -649,10 +667,11 @@ function PageSettings({ page, actions }: { page: AdminMarketingPage; actions: Bu
         <textarea value={page.description ?? ""} onChange={(event) => actions.updatePage({ description: event.target.value })} />
       </label>
       <details className="admin-builder-advanced">
-        <summary>SEO ve teknik ayarlar</summary>
+        <summary>Arama motoru (SEO) ayarları</summary>
         <label className="admin-builder-field">
-          <span>Slug</span>
+          <span>Sayfa adresi</span>
           <input value={page.slug} onChange={(event) => actions.updatePage({ slug: event.target.value })} />
+          <small>Sitedeki adresi belirler: egitimgurmesi.com/{page.slug || "sayfa-adresi"}</small>
         </label>
         <label className="admin-builder-field">
           <span>SEO başlığı</span>
@@ -924,7 +943,7 @@ function SuccessStoriesPanel({
               <input value={selectedStory.studentName} onChange={(event) => commitStory(selectedStory.slug, { studentName: event.target.value })} />
             </label>
             <label className="admin-builder-field">
-              <span>Slug</span>
+              <span>Sayfa adresi</span>
               <input value={selectedStory.slug} onChange={(event) => commitStory(selectedStory.slug, { slug: event.target.value })} />
             </label>
             <label className="admin-builder-field">

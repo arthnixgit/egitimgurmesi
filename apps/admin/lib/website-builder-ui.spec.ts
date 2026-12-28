@@ -4,6 +4,7 @@ import {
   duplicatePageSection,
   getPageContentSource,
   normalizeHomeSliderPayload,
+  readableSectionLabel,
   pageLabel,
   resequenceSections,
   writeHomeSliderPayload
@@ -303,5 +304,35 @@ describe("marketing page editability", () => {
     const page = { key: "in-person-coaching", title: "Ham başlık" } as Parameters<typeof pageLabel>[0];
 
     assert.equal(pageLabel(page), "Yüz Yüze Koçluk");
+  });
+});
+
+describe("section naming", () => {
+  it("names a section after what is on the page, never its code key", () => {
+    // The panel used to show editors "showcase-hero" and call the
+    // "Seni Neler Bekliyor?" block a "Deneyim şeridi".
+    const hero = { sectionKey: "showcase-hero", variantKey: "showcase-hero" } as AdminMarketingPageSection;
+    const highlights = { sectionKey: "feature-highlights", variantKey: "feature-highlights" } as AdminMarketingPageSection;
+
+    assert.equal(readableSectionLabel(hero), "Ana sayfa büyük görsel alanı");
+    assert.equal(readableSectionLabel(highlights), '"Seni Neler Bekliyor?" bölümü');
+  });
+
+  it("prefers the registry name over a stored title", () => {
+    // A hero slide headline stored as the section title used to become the
+    // section's name in the tree and in the inspector header.
+    const section = {
+      sectionKey: "showcase-hero",
+      variantKey: "showcase-hero",
+      title: "Online ve Yüz Yüze Koçluk"
+    } as AdminMarketingPageSection;
+
+    assert.equal(readableSectionLabel(section), "Ana sayfa büyük görsel alanı");
+  });
+
+  it("falls back to a stored title only when the variant is unknown", () => {
+    const section = { sectionKey: "custom-block", variantKey: "custom-block", title: "Özel alan" } as AdminMarketingPageSection;
+
+    assert.equal(readableSectionLabel(section), "Özel alan");
   });
 });

@@ -4,7 +4,7 @@ import { resolveSiteUrl } from "../../../lib/site-url";
 import { useClientValue } from "../../../lib/use-client-value";
 import type { AdminMarketingPage } from "../../../lib/auth-client";
 import type { BuilderActions, BuilderStatus, ResponsiveMode, WebsiteArea, WebsiteSelection } from "../lib/builder-types";
-import { pageLabel } from "../lib/section-registry";
+import { pageLabel, readableSectionLabel } from "../lib/section-registry";
 
 /**
  * One sentence, in the words the question is actually asked in: "is what I
@@ -75,6 +75,12 @@ export function BuilderToolbar({
   // Something is waiting to go out when the editor is still writing the draft
   // or a saved draft has not been published yet.
   const hasChangesToPublish = status.isDirty || status.hasDraft;
+  // The crumb used to print the raw section key, so editors were told they
+  // were working on "showcase-hero".
+  const selectedSection = currentPage?.sections.find(
+    (section) => section.sectionKey === selection.selectedSectionKey
+  );
+  const selectedSectionLabel = selectedSection ? readableSectionLabel(selectedSection) : "Bölüm seç";
 
   return (
     <div className="admin-builder-toolbar" role="toolbar" aria-label="Web sitesi düzenleme araçları">
@@ -104,7 +110,7 @@ export function BuilderToolbar({
         )}
         <div className="admin-builder-toolbar__crumb">
           <strong>{selectedAreaLabel}</strong>
-          <span>{currentPage ? `${pageLabel(currentPage)} / ${selection.selectedSectionKey || "Bölüm seç"}` : "Alan seç"}</span>
+          <span>{currentPage ? `${pageLabel(currentPage)} / ${selectedSectionLabel}` : "Alan seç"}</span>
         </div>
         <span
           className="admin-builder-badge"
