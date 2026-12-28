@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   duplicatePageSection,
+  getPageContentSource,
   normalizeHomeSliderPayload,
+  pageLabel,
   resequenceSections,
   writeHomeSliderPayload
 } from "../app/web-sitesi/lib/section-registry";
@@ -14,7 +16,7 @@ import {
 import { emptyHistory, pushHistory, undoHistory } from "../app/web-sitesi/lib/builder-history";
 import { createSectionFromWidget, getWidgetDefinition, widgetRegistry } from "../app/web-sitesi/lib/widget-registry";
 import { validateSlider } from "../app/web-sitesi/lib/builder-validation";
-import { isRenderableSectionVariant } from "@ega/ui";
+import { SITE_RENDERED_PAGE_KEYS, isRenderableSectionVariant } from "@ega/ui";
 import type { BuilderSnapshot } from "../app/web-sitesi/lib/builder-types";
 import type { AdminMarketingPageSection } from "./auth-client";
 
@@ -261,3 +263,45 @@ function snapshot(sectionKeys: string[]): BuilderSnapshot {
     selectedMaterialSlug: ""
   } as BuilderSnapshot;
 }
+
+describe("marketing page editability", () => {
+  it("treats every contracted page as editable in the builder", () => {
+    for (const key of SITE_RENDERED_PAGE_KEYS) {
+      assert.equal(getPageContentSource(key).editableHere, true, `${key} should be editable`);
+    }
+  });
+
+  it("points pages the site never reads at the panel that owns them", () => {
+    // Typing into these pages used to save, publish, and change nothing on the
+    // live site, with no indication that the work was going nowhere.
+    const expected: Record<string, string> = {
+      "free-materials": "ucretsiz-materyaller",
+      "academic-staff": "akademik-kadro",
+      "success-stories": "basari-hikayeleri"
+    };
+
+    for (const [pageKey, area] of Object.entries(expected)) {
+      const source = getPageContentSource(pageKey);
+
+      assert.equal(source.editableHere, false, `${pageKey} is not editable in the page builder`);
+      assert.equal(source.editableHere === false && source.managedByArea, area);
+      assert.match(source.editableHere === false ? source.note : "", /yönetilir/);
+    }
+  });
+
+  it("says plainly when a page has no editor at all", () => {
+    const source = getPageContentSource("in-person-coaching");
+
+    assert.equal(source.editableHere, false);
+    assert.equal(source.editableHere === false && source.managedByArea, null);
+    assert.match(source.editableHere === false ? source.note : "", /koddan/);
+  });
+
+  it("labels pages by their real kebab-case keys", () => {
+    // The label map used camelCase keys that never matched a database row, so
+    // four of seven pages silently fell back to page.title.
+    const page = { key: "in-person-coaching", title: "Ham başlık" } as Parameters<typeof pageLabel>[0];
+
+    assert.equal(pageLabel(page), "Yüz Yüze Koçluk");
+  });
+});

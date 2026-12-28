@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   clearStaffTokens,
   archiveAdminMaterialCard,
@@ -75,6 +75,13 @@ import { createSectionFromWidget } from "./lib/widget-registry";
 
 type StaffOverview = Awaited<ReturnType<typeof fetchStaffOverview>>;
 type StaffMe = Awaited<ReturnType<typeof fetchCurrentStaffUser>>;
+
+/**
+ * How long editing has to pause before a draft is written. Long enough that
+ * typing a sentence is one save rather than twenty, short enough that leaving
+ * the screen rarely outruns it.
+ */
+const AUTOSAVE_DELAY_MS = 1800;
 
 const areas: Array<{ key: WebsiteArea; label: string; description: string }> = [
   { key: "genel", label: "Genel Ayarlar", description: "Site adı, SEO ve yayın bilgileri" },
@@ -168,6 +175,12 @@ export function WebsiteBuilderClient() {
   const [loadingShell, setLoadingShell] = useState(true);
   const [areaLoading, setAreaLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Holds the freshest saveCurrent closure so the autosave timer can fire
+  // without listing every piece of area state as a dependency.
+  const autosaveRef = useRef<() => void>(() => {});
+  // The edit counter whose autosave the server refused, so the timer does not
+  // retry the same rejected draft every couple of seconds.
+  const autosaveBlockedVersionRef = useRef<number | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -523,6 +536,65 @@ export function WebsiteBuilderClient() {
       active = false;
     };
   }, [areaReloadToken, canReadWebsite, loadingShell, router, selectedArea]);
+
+  /**
+   * Drafts save themselves.
+   *
+   * The panel used to require an explicit "Taslağı Kaydet" before anything was
+   * persisted, and a second deliberate "Yayınla" before a visitor saw it.
+   * Non-technical editors read the unchanged live site as proof the panel was
+   * broken, which is how six of seven pages ended up sitting as unpublished
+   * drafts. Editing now persists on its own and publishing is the only
+   * deliberate step left.
+   *
+   * Autosave writes drafts exclusively, never a publish: the worst outcome is
+   * an unpublished draft the editor can discard, never a change a visitor can
+   * see. It stays out of the way while an area is still loading, because
+   * saveCurrent refuses a half-loaded menu or material document anyway.
+   */
+  useEffect(() => {
+    autosaveRef.current = () => {
+      const attempted = dirtyVersion;
+
+      void saveCurrent("draft", { silent: true }).then((saved) => {
+        // A refused save (no permission, a half-loaded area, slider
+        // validation) must not be retried on a loop for as long as the editor
+        // leaves the screen open; the next edit arms autosave again.
+        autosaveBlockedVersionRef.current = saved ? null : attempted;
+      });
+    };
+  });
+
+  useEffect(() => {
+    if (!canManageWebsite || saving || dirtyVersion === savedVersion || areaLoading) {
+      return;
+    }
+
+    if (autosaveBlockedVersionRef.current === dirtyVersion) {
+      return;
+    }
+
+    if (selectedArea === "header" && !navigationLoaded) {
+      return;
+    }
+
+    if (selectedArea === "ucretsiz-materyaller" && !materialsLoaded) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => autosaveRef.current(), AUTOSAVE_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    areaLoading,
+    canManageWebsite,
+    dirtyVersion,
+    materialsLoaded,
+    navigationLoaded,
+    savedVersion,
+    saving,
+    selectedArea
+  ]);
 
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -1342,15 +1414,23 @@ export function WebsiteBuilderClient() {
     }
   }
 
-  async function saveCurrent(action: "draft" | "publish") {
+  /**
+   * Returns true only when the change actually reached the server. Autosave
+   * relies on that answer: a refused save (missing permission, a half-loaded
+   * area, slider validation) must not be retried every couple of seconds for
+   * as long as the editor leaves the screen open.
+   */
+  async function saveCurrent(action: "draft" | "publish", options?: { silent?: boolean }): Promise<boolean> {
+    const silent = Boolean(options?.silent);
+
     if (action === "publish" && !canPublishWebsite) {
       setError("Web sitesini yayınlama yetkiniz bulunmuyor.");
-      return;
+      return false;
     }
 
     if (action === "draft" && !canManageWebsite) {
       setError("Web sitesi taslağını kaydetme yetkiniz bulunmuyor.");
-      return;
+      return false;
     }
 
     setSaving(true);
@@ -1363,18 +1443,18 @@ export function WebsiteBuilderClient() {
       } else if (selectedArea === "header") {
         if (!navigationLoaded || areaLoading) {
           setError("Ana menü yüklenmeden kaydedilemez.");
-          return;
+          return false;
         }
 
         if (!hasActiveNavigationItem(navigation)) {
           setError(EMPTY_ACTIVE_NAVIGATION_MESSAGE);
-          return;
+          return false;
         }
 
         setNavigation(await saveAdminNavigationMenu("primary", omitNavigationResponseFields(navigation), action));
       } else if (selectedArea === "ana-sayfa-slideri" && (!currentPage || !currentSection)) {
         setError("Ana sayfa sliderı kaydedilmeden önce oluşturulmalıdır.");
-        return;
+        return false;
       } else if ((selectedArea === "sayfalar" || selectedArea === "ana-sayfa-slideri") && currentPage) {
         if (selectedArea === "ana-sayfa-slideri" && currentSection) {
           const slider = normalizeHomeSliderPayload(currentSection);
@@ -1382,7 +1462,7 @@ export function WebsiteBuilderClient() {
 
           if (!validation.ok) {
             setError(validation.messages.join(" "));
-            return;
+            return false;
           }
         }
 
@@ -1398,7 +1478,7 @@ export function WebsiteBuilderClient() {
       } else if (selectedArea === "ucretsiz-materyaller") {
         if (!materialsLoaded || areaLoading) {
           setError("Ücretsiz materyaller tamamen yüklenmeden kaydedilemez.");
-          return;
+          return false;
         }
 
         const response = await saveAdminFreeMaterialsDocument(materials, action);
@@ -1413,12 +1493,18 @@ export function WebsiteBuilderClient() {
       setSavedVersion(nextVersion);
       refreshPreview();
       setLastSavedAt(new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
-      setMessage(action === "publish" ? "Yayınlandı. İlgili public rotalar yenilenecek." : "Taslak kaydedildi.");
+      if (action === "publish") {
+        setMessage("Yayınlandı. Değişiklikler artık sitede görünüyor.");
+      } else if (!silent) {
+        setMessage("Değişiklikler kaydedildi.");
+      }
+
+      return true;
     } catch (requestError) {
       if (isStaffSessionError(requestError)) {
         clearStaffTokens();
         router.replace("/giris");
-        return;
+        return false;
       }
       setError(getAdminRequestErrorMessage(requestError, {
         fallback:
@@ -1427,6 +1513,8 @@ export function WebsiteBuilderClient() {
     } finally {
       setSaving(false);
     }
+
+    return false;
   }
 
   /**

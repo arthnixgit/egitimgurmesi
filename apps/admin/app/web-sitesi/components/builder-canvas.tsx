@@ -62,17 +62,7 @@ export function BuilderCanvas({
         />
       ) : null}
       {!areaLoading && !previewUrl ? (
-        <div
-          className="admin-website-builder__preview-frame"
-          data-mode={selection.responsiveMode}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            const widgetKey = event.dataTransfer.getData("application/x-ega-widget");
-            if (widgetKey) {
-              actions.insertWidget(widgetKey, selection.selectedSectionKey);
-            }
-          }}
-        >
+        <div className="admin-website-builder__preview-frame" data-mode={selection.responsiveMode}>
           {renderCanvasContent({
             selectedArea,
             selection,
@@ -224,7 +214,6 @@ function PageCanvas({
       </header>
 
       <div className="admin-page-canvas__sections">
-        <DropZone label="İlk sıraya bileşen ekle" afterSectionKey="" actions={actions} />
         {currentPage.sections.map((section) => (
           <div key={section.sectionKey}>
             <EditableSectionFrame
@@ -242,7 +231,6 @@ function PageCanvas({
                 actions={actions}
               />
             </EditableSectionFrame>
-            <DropZone label="Buraya bileşen ekle" afterSectionKey={section.sectionKey} actions={actions} />
           </div>
         ))}
       </div>
@@ -307,35 +295,6 @@ function SectionPreview({
         />
       </p>
     </section>
-  );
-}
-
-function DropZone({
-  label,
-  afterSectionKey,
-  actions
-}: {
-  label: string;
-  afterSectionKey: string;
-  actions: BuilderActions;
-}) {
-  return (
-    <button
-      type="button"
-      className="admin-builder-dropzone"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        const widgetKey = event.dataTransfer.getData("application/x-ega-widget");
-        if (widgetKey) {
-          actions.insertWidget(widgetKey, afterSectionKey);
-        }
-      }}
-      onClick={() => {
-        actions.dispatchSelection({ type: "set-left-panel-mode", mode: "bilesenler" });
-      }}
-    >
-      {label}
-    </button>
   );
 }
 

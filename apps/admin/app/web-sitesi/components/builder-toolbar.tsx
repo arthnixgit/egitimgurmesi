@@ -7,24 +7,34 @@ import type { BuilderActions, BuilderStatus, ResponsiveMode, WebsiteArea, Websit
 import { pageLabel } from "../lib/section-registry";
 
 /**
- * Three distinct states, which the previous two-state badge collapsed into one
- * and got wrong: unsaved edits in the browser, a saved-but-unpublished draft,
- * and content that matches what visitors see.
+ * One sentence, in the words the question is actually asked in: "is what I
+ * typed on the website yet?"
+ *
+ * The toolbar used to answer it three times at once — a save clock, a
+ * three-state badge and a stale-draft warning — in vocabulary ("taslak",
+ * "yayındaki içerikle aynı") that assumes the reader knows drafts exist.
  */
 function publishStateLabel(status: BuilderStatus) {
+  if (status.saving) {
+    return "Kaydediliyor...";
+  }
   if (status.isDirty) {
-    return "Kaydedilmemiş değişiklikler";
+    // Autosave refuses half-loaded areas and invalid sliders, and says why in
+    // the error banner. Claiming "saving..." underneath that would be the kind
+    // of quiet lie this panel is being cleaned of.
+    return status.error ? "Kaydedilemedi — yukarıdaki uyarıya bakın" : "Değişiklikler kaydediliyor...";
   }
   if (status.hasDraft) {
-    return status.draftUpdatedAt
-      ? `Yayınlanmamış taslak · ${new Date(status.draftUpdatedAt).toLocaleString("tr-TR")}`
-      : "Yayınlanmamış taslak";
+    return "Kaydedildi — sitede henüz yayında değil";
   }
-  return "Yayındaki içerikle aynı";
+  return "Her şey sitede yayında";
 }
 
 function publishStateTone(status: BuilderStatus) {
-  if (status.isDirty) {
+  if (status.isDirty && status.error) {
+    return "red";
+  }
+  if (status.isDirty || status.saving) {
     return "amber";
   }
   return status.hasDraft ? "blue" : "teal";
@@ -62,6 +72,9 @@ export function BuilderToolbar({
   const materialsBlocked =
     selection.selectedArea === "ucretsiz-materyaller" && (!status.materialsLoaded || status.areaLoading);
   const showPageSelector = selection.selectedArea === "sayfalar" && pages.length > 0;
+  // Something is waiting to go out when the editor is still writing the draft
+  // or a saved draft has not been published yet.
+  const hasChangesToPublish = status.isDirty || status.hasDraft;
 
   return (
     <div className="admin-builder-toolbar" role="toolbar" aria-label="Web sitesi düzenleme araçları">
@@ -93,12 +106,16 @@ export function BuilderToolbar({
           <strong>{selectedAreaLabel}</strong>
           <span>{currentPage ? `${pageLabel(currentPage)} / ${selection.selectedSectionKey || "Bölüm seç"}` : "Alan seç"}</span>
         </div>
-        <span className="admin-builder-badge" data-tone={publishStateTone(status)}>
+        <span
+          className="admin-builder-badge"
+          data-tone={publishStateTone(status)}
+          title={status.lastSavedAt ? `Son kayıt ${status.lastSavedAt}` : undefined}
+        >
           {publishStateLabel(status)}
         </span>
         {status.draftIsStale ? (
           <span className="admin-builder-badge" data-tone="amber" role="status">
-            Bu taslak alındıktan sonra yayına yeni bir sürüm çıktı. Yayınlarsanız o sürümün üzerine yazılır.
+            Dikkat: siz düzenlerken başka biri yayına yeni bir sürüm çıkardı. Yayınlarsanız onun değişiklikleri silinir.
           </span>
         ) : null}
       </div>
@@ -126,16 +143,19 @@ export function BuilderToolbar({
       </div>
 
       <div className="admin-builder-toolbar__right">
-        <span className="admin-builder-toolbar__saved">
-          {status.saving ? "Kaydediliyor..." : status.lastSavedAt ? `Son kayıt ${status.lastSavedAt}` : "Henüz kaydedilmedi"}
-        </span>
+        {/*
+          Drafts autosave, so there is no save button to press. The single
+          deliberate action left is putting the work on the website, and it is
+          disabled while there is nothing waiting to go out.
+        */}
         <button
-          className="admin-button--ghost"
+          className="admin-button"
           type="button"
-          disabled={status.saving || !canManage || materialsBlocked}
-          onClick={() => void actions.saveCurrent("draft")}
+          disabled={status.saving || !canPublish || materialsBlocked || !hasChangesToPublish}
+          title={`${selectedAreaLabel} alanındaki değişiklikler yayınlanır`}
+          onClick={() => void actions.saveCurrent("publish")}
         >
-          Taslağı Kaydet
+          {status.saving ? "Yayınlanıyor..." : "Değişiklikleri Yayınla"}
         </button>
         <button className="admin-button--ghost" type="button" onClick={() => void actions.requestPreviewToken()}>
           Önizle
@@ -146,19 +166,11 @@ export function BuilderToolbar({
             type="button"
             disabled={status.saving || !canManage}
             onClick={() => void actions.discardDraft()}
-            title="Kaydedilmiş taslağı sil ve yayındaki hale dön"
+            title="Yayınlanmamış değişiklikleri at ve sitedeki haline geri dön"
           >
-            Taslağı Sil
+            Yayındaki Hâline Dön
           </button>
         ) : null}
-        <button
-          className="admin-button"
-          type="button"
-          disabled={status.saving || !canPublish || materialsBlocked}
-          onClick={() => void actions.saveCurrent("publish")}
-        >
-          {status.saving ? "Yayınlanıyor..." : "Yayınla"}
-        </button>
         <button
           className="admin-button--ghost"
           type="button"
