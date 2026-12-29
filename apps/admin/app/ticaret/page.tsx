@@ -1960,6 +1960,15 @@ function ProductForm({
   onDelete: () => void;
   onOpenMediaPicker: (request: MediaPickerRequest) => void;
 }) {
+  /*
+   * The same reason, shown twice: once in the summary beside the button and
+   * once under the field itself. Scrolling to the offending field moved the
+   * summary off the top of the screen, so landing on a highlighted empty box
+   * with no explanation was the result of the previous fix, not an
+   * improvement on it.
+   */
+  const blockerFor = (fieldId: string) => saveBlockers.find((blocker) => blocker.fieldId === fieldId)?.message;
+
   const canShowExternalMapping = draft.provider === "UNIKAZAN";
   const [mediaBusy, setMediaBusy] = useState(false);
   const rootCategories = getRootCategories(categories);
@@ -2209,6 +2218,7 @@ function ProductForm({
               id="productName"
               className="admin-input"
               required
+              aria-invalid={Boolean(blockerFor("productName"))}
               value={draft.name}
               onChange={(event) => {
                 const name = event.target.value;
@@ -2220,6 +2230,9 @@ function ProductForm({
                 onChange({ ...draft, name, slug: shouldFollowName ? slugifyPackageName(name) : draft.slug });
               }}
             />
+            {blockerFor("productName") ? (
+              <small className="admin-field__error">{blockerFor("productName")}</small>
+            ) : null}
           </div>
           <div className="admin-field">
             <label htmlFor="productSlug">Bağlantı adresi *</label>
@@ -2227,12 +2240,16 @@ function ProductForm({
               id="productSlug"
               className="admin-input"
               required
+              aria-invalid={Boolean(blockerFor("productSlug"))}
               value={draft.slug}
               onChange={(event) => onChange({ ...draft, slug: normalizeSlugInput(event.target.value) })}
             />
             <small className="admin-field__hint">
               egitimgurmesi.com/paketlerimiz/{draft.slug || "paket-adresi"}
             </small>
+            {blockerFor("productSlug") ? (
+              <small className="admin-field__error">{blockerFor("productSlug")}</small>
+            ) : null}
           </div>
           <div className="admin-field">
             <label htmlFor="productType">Paket Türü</label>
@@ -2345,9 +2362,13 @@ function ProductForm({
                     id={`variantTitle-${index}`}
                     className="admin-input"
                     required
+                    aria-invalid={Boolean(blockerFor(`variantTitle-${index}`))}
                     value={variant.title}
                     onChange={(event) => updateVariant(index, { ...variant, title: event.target.value })}
                   />
+                  {blockerFor(`variantTitle-${index}`) ? (
+                    <small className="admin-field__error">{blockerFor(`variantTitle-${index}`)}</small>
+                  ) : null}
                 </div>
                 <div className="admin-field">
                   <label htmlFor={`variantSku-${index}`}>Stok kodu (SKU) *</label>
@@ -2361,6 +2382,9 @@ function ProductForm({
                   <small className="admin-field__hint">
                     Boş bırakırsanız paketin bağlantı adresinden otomatik üretilir.
                   </small>
+                  {blockerFor(`variantSku-${index}`) ? (
+                    <small className="admin-field__error">{blockerFor(`variantSku-${index}`)}</small>
+                  ) : null}
                 </div>
                 <div className="admin-field">
                   <label>Fiyat Etiketi</label>
@@ -2394,9 +2418,13 @@ function ProductForm({
                     id={`variantPrice-${index}`}
                     className="admin-input"
                     required
+                    aria-invalid={Boolean(blockerFor(`variantPrice-${index}`))}
                     value={variant.price}
                     onChange={(event) => updateVariant(index, { ...variant, price: event.target.value })}
                   />
+                  {blockerFor(`variantPrice-${index}`) ? (
+                    <small className="admin-field__error">{blockerFor(`variantPrice-${index}`)}</small>
+                  ) : null}
                 </div>
                 <div className="admin-field">
                   <label>Eski Fiyat</label>
@@ -3409,7 +3437,10 @@ function createEmptyProduct(): AdminCatalogProduct {
     detailBenefitsDescription: "",
     detailBackCtaLabel: "",
     detailPurchaseCtaLabel: "",
-    variants: [createEmptyVariant()],
+    // A one-option package is the common case, so the option arrives named and
+    // marked default instead of blocking the first save on a field most
+    // editors would not think to look for.
+    variants: [{ ...createEmptyVariant(), title: "Standart", isDefault: true }],
     features: [createEmptyFeature()]
   };
 }

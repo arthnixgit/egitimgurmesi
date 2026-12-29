@@ -575,18 +575,19 @@ export function getProductSaveBlockers(product: AdminCatalogProduct): ProductSav
   }
 
   product.variants.forEach((variant, index) => {
-    const which = product.variants.length > 1 ? `${index + 1}. seçenek: ` : "";
+    // Only say which option when there is more than one to tell apart.
+    const which = product.variants.length > 1 ? `${index + 1}. seçenek — ` : "";
 
     if (!variant.title?.trim()) {
-      blockers.push({ fieldId: `variantTitle-${index}`, message: `${which}seçenek başlığı girilmelidir.` });
+      blockers.push({ fieldId: `variantTitle-${index}`, message: `${which}Seçenek başlığı girilmelidir.` });
     }
 
     if (!variant.sku?.trim()) {
-      blockers.push({ fieldId: `variantSku-${index}`, message: `${which}stok kodu girilmelidir.` });
+      blockers.push({ fieldId: `variantSku-${index}`, message: `${which}Stok kodu girilmelidir.` });
     }
 
     if (!hasUsablePrice(variant.price)) {
-      blockers.push({ fieldId: `variantPrice-${index}`, message: `${which}fiyat girilmelidir.` });
+      blockers.push({ fieldId: `variantPrice-${index}`, message: `${which}Fiyat girilmelidir.` });
     }
   });
 
