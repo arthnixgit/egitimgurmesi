@@ -440,6 +440,14 @@ describe("package save blockers", () => {
     assert.deepEqual(getProductSaveBlockers(productDraft({ variants: [variant({ price: "1499,90" })] })), []);
   });
 
+  it("names the field in a sentence that reads on its own under that field", () => {
+    // The message is shown twice: in the summary beside the button and under
+    // the field itself, so it cannot start mid-sentence.
+    const [blocker] = getProductSaveBlockers(productDraft({ variants: [variant({ title: "" })] }));
+
+    assert.equal(blocker.message, "Seçenek başlığı girilmelidir.");
+  });
+
   it("refuses a package with no options at all", () => {
     const blockers = getProductSaveBlockers(productDraft({ variants: [] }));
 

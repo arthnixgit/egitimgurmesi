@@ -5328,6 +5328,22 @@ select.admin-input,
   margin-top: 2px;
 }
 
+/* The reason a save is blocked, under the field it belongs to. The summary
+   beside the button scrolls out of view once the page jumps to the field, so
+   the explanation has to travel with it. */
+.admin-field__error {
+  display: block;
+  margin-top: 4px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #9f1239;
+}
+
+.admin-input[aria-invalid="true"] {
+  border-color: #be123c;
+  box-shadow: 0 0 0 2px rgba(190, 18, 60, 0.14);
+}
+
 /* Short guidance under a field, for the values the panel derives itself. */
 .admin-field__hint {
   display: block;
