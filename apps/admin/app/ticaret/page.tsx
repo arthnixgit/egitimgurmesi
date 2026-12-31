@@ -158,11 +158,22 @@ const providerLabels: Record<string, string> = {
   MANUAL: "Manuel"
 };
 
+/*
+ * "Kapalı" rather than "Taslak": in a sales catalogue a package that is not
+ * on sale is closed, not unfinished, and Arşiv already covers retired ones.
+ * The three database states are unchanged.
+ */
 const publishStatusLabels: Record<string, string> = {
-  DRAFT: "Taslak",
-  PUBLISHED: "Yayında",
+  DRAFT: "Kapalı",
+  PUBLISHED: "Yayın",
   ARCHIVED: "Arşiv"
 };
+
+const packageStatusOptions: Array<{ value: "PUBLISHED" | "DRAFT" | "ARCHIVED"; label: string }> = [
+  { value: "PUBLISHED", label: "Yayın" },
+  { value: "DRAFT", label: "Kapalı" },
+  { value: "ARCHIVED", label: "Arşiv" }
+];
 
 const orderStatusLabels: Record<string, string> = {
   DRAFT: "Taslak",
@@ -244,6 +255,12 @@ export default function AdminCommercePage() {
   // Everything the API would reject, worked out before the request is sent so
   // the editor sees all of it at once rather than one rejected save at a time.
   const [saveBlockers, setSaveBlockers] = useState<ProductSaveBlocker[]>([]);
+  /*
+   * The package editor now lives in a dialog instead of underneath the list.
+   * Rendered inline it made this page 14,438px — sixteen screens — so filling
+   * in a card meant scrolling down and then back up to reach Kaydet.
+   */
+  const [editorOpen, setEditorOpen] = useState(false);
   const [expandedRootSlug, setExpandedRootSlug] = useState("");
   const [productRootFilter, setProductRootFilter] = useState("");
   const [productSubcategoryFilter, setProductSubcategoryFilter] = useState("");
@@ -638,6 +655,7 @@ export default function AdminCommercePage() {
     }
 
     setSelectedProductId(productId);
+    setSaveBlockers([]);
     setError("");
     setSuccess("");
     const full = await fetchAdminProduct(productId);
@@ -730,7 +748,75 @@ export default function AdminCommercePage() {
     field.focus({ preventScroll: true });
   }
 
-  async function handleSaveProduct(nextPublishStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED" = "DRAFT") {
+  function openPackageEditor() {
+    setSaveBlockers([]);
+    setEditorOpen(true);
+  }
+
+  function closePackageEditor() {
+    if (isProductDirty && !confirmDiscardCatalogChanges("product")) {
+      return;
+    }
+
+    setSaveBlockers([]);
+    setEditorOpen(false);
+  }
+
+  async function handleAddPackage() {
+    if (openNewProductForm(productSubcategoryFilter || null) !== false) {
+      openPackageEditor();
+    }
+  }
+
+  async function handleEditSelectedPackage() {
+    if (!selectedProductId || selectedProductId === "new") {
+      return;
+    }
+
+    await handleSelectProduct(selectedProductId);
+    openPackageEditor();
+  }
+
+  /**
+   * Status straight from the list, without opening the package at all.
+   *
+   * Moving to Yayın runs the same publish validation as the wizard, so an
+   * incomplete package is refused here too rather than going out half-built.
+   */
+  async function handleChangePackageStatus(
+    productId: string,
+    nextStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED"
+  ) {
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const full = await fetchAdminProduct(productId);
+      const saved = await updateAdminProduct(
+        productId,
+        normalizeProductDraft({ ...cloneProduct(full), publishStatus: nextStatus })
+      );
+
+      setProducts(await fetchAdminProducts());
+
+      if (selectedProductId === productId) {
+        setProductDraft(cloneProduct(saved));
+        setProductSnapshot(snapshotProduct(saved));
+      }
+
+      setSuccess(`"${saved.name}" durumu ${publishStatusLabels[nextStatus] ?? nextStatus} olarak güncellendi.`);
+    } catch (statusError) {
+      setError(statusError instanceof Error ? statusError.message : "Paket durumu güncellenemedi.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveProduct(
+    nextPublishStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED" = "DRAFT",
+    publishAt: string | null = null
+  ) {
     // Fill in what the panel can work out itself, so nobody is asked to invent
     // a URL slug or a stock code.
     const typedSlug = productDraft.slug?.trim();
@@ -762,10 +848,11 @@ export default function AdminCommercePage() {
     setSuccess("");
 
     try {
-      const payload = normalizeProductDraft({
-        ...prepared,
-        publishStatus: nextPublishStatus
-      });
+      const payload = normalizeProductForSave(
+        { ...prepared, publishStatus: nextPublishStatus },
+        nextPublishStatus,
+        publishAt
+      );
       const saved = payload.id
         ? await updateAdminProduct(payload.id, payload)
         : await createAdminProduct(payload);
@@ -777,12 +864,15 @@ export default function AdminCommercePage() {
       setProductSnapshot(snapshotProduct(saved));
       setProductRootFilter(savedRoot?.slug ?? "");
       setProductSubcategoryFilter(saved.categorySlug ?? "");
+      setEditorOpen(false);
       setSuccess(
         nextPublishStatus === "PUBLISHED"
           ? "Paket yayına alındı."
           : nextPublishStatus === "ARCHIVED"
             ? "Paket arşivlendi."
-            : "Taslak kaydedildi."
+            : publishAt
+              ? `Paket ${new Date(publishAt).toLocaleString("tr-TR")} tarihinde otomatik yayınlanacak.`
+              : "Paket kapalı olarak kaydedildi."
       );
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Ürün kaydedilemedi.");
@@ -793,7 +883,7 @@ export default function AdminCommercePage() {
 
   async function handleDeleteProduct() {
     if (!productDraft.id) {
-      openNewProductForm();
+      closePackageEditor();
       return;
     }
 
@@ -1095,6 +1185,7 @@ export default function AdminCommercePage() {
                 onCreateProduct={(subcategory) => {
                   if (openNewProductForm(subcategory.slug)) {
                     setActiveTab("products");
+                    openPackageEditor();
                   }
                 }}
                 onCreateChild={(parentSlug) => {
@@ -1113,10 +1204,10 @@ export default function AdminCommercePage() {
               <div className="admin-record-editor">
                 <CategoryForm
                   draft={categoryDraft}
-                  categories={categories}
+                      categories={categories}
                   rootCategoryOptions={rootCategoryOptions}
                   dirty={isCategoryDirty}
-                  saving={saving}
+                      saving={saving}
                   onChange={setCategoryDraft}
                   onSave={handleSaveCategory}
                   onDelete={handleDeleteCategory}
@@ -1133,7 +1224,7 @@ export default function AdminCommercePage() {
                     <span className="admin-badge">Paket Listesi</span>
                     <span className="admin-editor-meta__text">Paket kataloğu</span>
                   </div>
-                  <button className="admin-button" type="button" onClick={() => openNewProductForm()}>
+                  <button className="admin-button" type="button" onClick={() => void handleAddPackage()}>
                     Yeni Paket
                   </button>
                 </div>
@@ -1172,6 +1263,24 @@ export default function AdminCommercePage() {
                       ))}
                     </select>
                   </div>
+                  <div className="admin-cockpit__actions">
+                    <button className="admin-button" type="button" onClick={() => void handleAddPackage()}>
+                      Ekle
+                    </button>
+                    <button
+                      className="admin-button--ghost"
+                      type="button"
+                      disabled={!selectedProductId || selectedProductId === "new"}
+                      title={
+                        !selectedProductId || selectedProductId === "new"
+                          ? "Düzenlemek için listeden bir paket seçin"
+                          : undefined
+                      }
+                      onClick={() => void handleEditSelectedPackage()}
+                    >
+                      Düzenle
+                    </button>
+                  </div>
                 </div>
 
                 <div className="admin-record-list__items">
@@ -1179,52 +1288,97 @@ export default function AdminCommercePage() {
                     const path = getProductCategoryPath(product, categories);
 
                     return (
-                      <button
+                      <div
                         key={product.id ?? product.slug}
                         className={`admin-record-item ${
                           selectedProductId === (product.id ?? "new")
                             ? "admin-record-item--active"
                             : ""
                         }`}
-                        type="button"
-                        onClick={() => void handleSelectProduct(product.id ?? "")}
                       >
-                        <div className="admin-record-item__top">
-                          <strong>{product.name}</strong>
-                          <span className="admin-order-pill">{labelFrom(providerLabels, product.provider)}</span>
-                        </div>
-                        <div className="admin-record-item__meta">
-                          <span>{path.label}</span>
-                          <span>{labelFrom(publishStatusLabels, product.publishStatus)}</span>
-                        </div>
-                        {path.hasMissingSubcategory ? (
-                          <div className="admin-warning-line">Alt kategori ataması eksik</div>
-                        ) : null}
-                      </button>
+                        {/* A select cannot live inside a button, so selecting
+                            the row and changing its status are siblings. */}
+                        <button
+                          className="admin-record-item__main"
+                          type="button"
+                          aria-pressed={selectedProductId === (product.id ?? "new")}
+                          onClick={() => void handleSelectProduct(product.id ?? "")}
+                        >
+                          <div className="admin-record-item__top">
+                            <strong>{product.name}</strong>
+                            <span className="admin-order-pill">{labelFrom(providerLabels, product.provider)}</span>
+                          </div>
+                          <div className="admin-record-item__meta">
+                            <span>{path.label}</span>
+                          </div>
+                          {path.hasMissingSubcategory ? (
+                            <div className="admin-warning-line">Alt kategori ataması eksik</div>
+                          ) : null}
+                        </button>
+                        <label className="admin-record-item__status">
+                          <span className="admin-visually-hidden">{product.name} durumu</span>
+                          <select
+                            className="admin-input admin-select"
+                            value={product.publishStatus}
+                            disabled={saving || !product.id}
+                            data-status={product.publishStatus}
+                            onChange={(event) =>
+                              void handleChangePackageStatus(
+                                product.id ?? "",
+                                event.target.value as "DRAFT" | "PUBLISHED" | "ARCHIVED"
+                              )
+                            }
+                          >
+                            {packageStatusOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="admin-record-editor">
-                <ProductForm
-                  key={selectedProductId}
-                  draft={productDraft}
+              {editorOpen ? (
+                <div
+                  className="admin-modal__backdrop"
+                  role="presentation"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) {
+                      closePackageEditor();
+                    }
+                  }}
+                >
+                  <div
+                    className="admin-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={productDraft.id ? "Paketi düzenle" : "Yeni paket ekle"}
+                  >
+                    <ProductForm
+                      key={selectedProductId}
+                      draft={productDraft}
                   categories={categories}
-                  dirty={isProductDirty}
-                  readiness={productReadiness}
-                  contentWarnings={productContentWarnings}
-                  previewProduct={previewProduct}
-                  previewMode={previewMode}
+                      dirty={isProductDirty}
+                      readiness={productReadiness}
+                      contentWarnings={productContentWarnings}
+                      previewProduct={previewProduct}
+                      previewMode={previewMode}
                   saving={saving}
-                  saveBlockers={saveBlockers}
-                  onPreviewModeChange={setPreviewMode}
-                  onChange={setProductDraft}
-                  onSave={handleSaveProduct}
-                  onDelete={handleDeleteProduct}
-                  onOpenMediaPicker={openMediaPicker}
-                />
-              </div>
+                      saveBlockers={saveBlockers}
+                      onPreviewModeChange={setPreviewMode}
+                      onChange={setProductDraft}
+                      onSave={handleSaveProduct}
+                      onDelete={handleDeleteProduct}
+                      onOpenMediaPicker={openMediaPicker}
+                      onClose={closePackageEditor}
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -1944,7 +2098,8 @@ function ProductForm({
   onChange,
   onSave,
   onDelete,
-  onOpenMediaPicker
+  onOpenMediaPicker,
+  onClose
 }: {
   draft: AdminCatalogProduct;
   categories: AdminCatalogCategory[];
@@ -1957,9 +2112,10 @@ function ProductForm({
   saveBlockers: ProductSaveBlocker[];
   onPreviewModeChange: (mode: "desktop" | "mobile") => void;
   onChange: (nextValue: AdminCatalogProduct) => void;
-  onSave: (nextPublishStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED") => void;
+  onSave: (nextPublishStatus?: "DRAFT" | "PUBLISHED" | "ARCHIVED", publishAt?: string | null) => void;
   onDelete: () => void;
   onOpenMediaPicker: (request: MediaPickerRequest) => void;
+  onClose: () => void;
 }) {
   /*
    * The same reason, shown twice: once in the summary beside the button and
@@ -1969,6 +2125,22 @@ function ProductForm({
    * improvement on it.
    */
   const blockerFor = (fieldId: string) => saveBlockers.find((blocker) => blocker.fieldId === fieldId)?.message;
+
+  const [activeStep, setActiveStep] = useState(1);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [scheduleError, setScheduleError] = useState("");
+
+  /*
+   * Each step is gated on its own requirements, so nobody reaches the publish
+   * page having skipped a price — and nobody is held at step one by something
+   * three pages away.
+   */
+  const stepBlockers = (step: number) =>
+    getProductSaveBlockers(draft).filter((blocker) => stepOfField(blocker.fieldId) === step);
+
+  const currentStepBlockers = stepBlockers(activeStep);
+  const canLeaveCurrentStep = currentStepBlockers.length === 0;
+  const allBlockers = getProductSaveBlockers(draft);
 
   const canShowExternalMapping = draft.provider === "UNIKAZAN";
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -2142,27 +2314,41 @@ function ProductForm({
           </span>
         </div>
         <div className="admin-actions">
-          <button className="admin-button--ghost" type="button" disabled={saving} onClick={() => onSave("DRAFT")}>
-            {saving ? "Kaydediliyor..." : "Taslağı Kaydet"}
-          </button>
-          <a className="admin-button--ghost" href="#admin-card-preview">
-            Önizle
-          </a>
-          <button className="admin-button" type="button" disabled={saving} onClick={() => onSave("PUBLISHED")}>
-            {saving ? "Yayınlanıyor..." : "Yayınla"}
-          </button>
-          {draft.id ? (
-            <button className="admin-button--ghost" type="button" disabled={saving} onClick={() => onSave("ARCHIVED")}>
-              Arşivle
-            </button>
-          ) : null}
           {draft.id ? (
             <button className="admin-button--ghost" type="button" disabled={saving} onClick={onDelete}>
               Sil
             </button>
           ) : null}
+          <button className="admin-button--ghost" type="button" onClick={onClose}>
+            Kapat
+          </button>
         </div>
       </div>
+
+      <ol className="admin-wizard-rail">
+        {WIZARD_STEPS.map((entry) => {
+          const blocked = stepBlockers(entry.step).length > 0;
+
+          return (
+            <li key={entry.step}>
+              <button
+                type="button"
+                className="admin-wizard-rail__step"
+                data-active={activeStep === entry.step}
+                data-blocked={blocked}
+                aria-current={activeStep === entry.step ? "step" : undefined}
+                // Going back is always allowed; going forward past an
+                // unfinished step is not.
+                disabled={entry.step > activeStep && !canLeaveCurrentStep}
+                onClick={() => setActiveStep(entry.step)}
+              >
+                <span className="admin-wizard-rail__index">{entry.step}</span>
+                <span>{entry.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
       {saveBlockers.length > 0 ? (
         <div className="admin-message admin-message--error" role="alert">
@@ -2179,7 +2365,7 @@ function ProductForm({
         <div className="admin-message admin-message--error">Alt kategori ataması eksik</div>
       ) : null}
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={1} hidden={activeStep !== 1}>
         <div className="admin-editor-meta">
           <span className="admin-badge">Step 1 — Konum ve Temel Bilgiler</span>
           <span className="admin-editor-meta__text">Paket public katalogda seçilen alt kategoriye kaydedilir.</span>
@@ -2339,7 +2525,7 @@ function ProductForm({
         </div>
       </section>
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={2} hidden={activeStep !== 2}>
         <div className="admin-toolbar admin-toolbar--split">
           <div className="admin-editor-meta">
             <span className="admin-badge">Step 2 — Fiyat ve Paket Seçenekleri</span>
@@ -2573,7 +2759,7 @@ function ProductForm({
         </div>
       </section>
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={3} hidden={activeStep !== 3}>
         <div className="admin-editor-meta">
           <span className="admin-badge">Step 3 — Kart İçeriği</span>
           <span className="admin-editor-meta__text">Mevcut public kart tasarımını besleyen kontrollü alanlar</span>
@@ -2617,7 +2803,7 @@ function ProductForm({
         </div>
       </section>
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={3} hidden={activeStep !== 3}>
         <div className="admin-editor-meta">
           <span className="admin-badge">Detay Sayfası İçeriği</span>
           <span className="admin-editor-meta__text">
@@ -2723,7 +2909,7 @@ function ProductForm({
         </div>
       </section>
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={3} hidden={activeStep !== 3}>
         <div className="admin-editor-meta">
           <span className="admin-badge">Kart Medyası</span>
           <span className="admin-editor-meta__text">Paket tanıtım medyasını yönetin.</span>
@@ -2820,7 +3006,7 @@ function ProductForm({
         />
       </div>
 
-      <details className="admin-subpanel">
+      <details className="admin-subpanel" data-step={3} hidden={activeStep !== 3}>
         <summary>SEO</summary>
         <div className="admin-form-grid">
           <div className="admin-field">
@@ -2851,7 +3037,7 @@ function ProductForm({
         <span>Öne çıkan ürün olarak işaretle</span>
       </label>
 
-      <section className="admin-subpanel">
+      <section className="admin-subpanel" data-step={3} hidden={activeStep !== 3}>
         <div className="admin-toolbar admin-toolbar--split">
           <div className="admin-editor-meta">
             <span className="admin-badge">Kart Özellikleri</span>
@@ -2959,7 +3145,7 @@ function ProductForm({
         </div>
       </section>
 
-      <section className="admin-subpanel" id="admin-card-preview">
+      <section className="admin-subpanel" data-step={4} hidden={activeStep !== 4} id="admin-card-preview">
         <div className="admin-toolbar admin-toolbar--split">
           <div className="admin-editor-meta">
             <span className="admin-badge">Step 4 — Önizleme ve Yayın</span>
@@ -3061,6 +3247,101 @@ function ProductForm({
           </div>
         </div>
       </section>
+
+      <footer className="admin-wizard-footer">
+        <button
+          className="admin-button--ghost"
+          type="button"
+          disabled={activeStep === 1}
+          onClick={() => setActiveStep((step) => Math.max(1, step - 1))}
+        >
+          Geri
+        </button>
+
+        {activeStep < 4 ? (
+          <>
+            {!canLeaveCurrentStep ? (
+              <p className="admin-wizard-footer__reason" role="status">
+                Devam etmek için: {currentStepBlockers.map((blocker) => blocker.message).join(" ")}
+              </p>
+            ) : null}
+            <button
+              className="admin-button"
+              type="button"
+              disabled={!canLeaveCurrentStep}
+              onClick={() => setActiveStep((step) => Math.min(4, step + 1))}
+            >
+              İleri
+            </button>
+          </>
+        ) : (
+          <div className="admin-wizard-publish">
+            {allBlockers.length > 0 ? (
+              <p className="admin-wizard-footer__reason" role="alert">
+                Önce eksikleri tamamlayın: {allBlockers.map((blocker) => blocker.message).join(" ")}
+              </p>
+            ) : (
+              <>
+                <button
+                  className="admin-button"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onSave("PUBLISHED")}
+                >
+                  {saving ? "Yayınlanıyor..." : "Şimdi yayınla"}
+                </button>
+                <button
+                  className="admin-button--ghost"
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onSave("DRAFT", null)}
+                >
+                  Kapalı olarak kaydet
+                </button>
+                <label className="admin-wizard-schedule">
+                  <span>Belirli bir tarihte yayınla</span>
+                  <input
+                    type="datetime-local"
+                    className="admin-input"
+                    value={scheduledAt}
+                    onChange={(event) => setScheduledAt(event.target.value)}
+                  />
+                  <button
+                    className="admin-button--ghost"
+                    type="button"
+                    disabled={saving || !scheduledAt}
+                    onClick={() => {
+                      /*
+                       * Checked here rather than in the disabled expression:
+                       * reading the clock during render is impure, and the
+                       * API is the authority on "in the future" anyway.
+                       * A datetime-local value carries no timezone, so it is
+                       * read as local time — which is what the editor meant.
+                       */
+                      const moment = new Date(scheduledAt);
+
+                      if (Number.isNaN(moment.getTime()) || moment.getTime() <= Date.now()) {
+                        setScheduleError("Yayın tarihi gelecekte bir zaman olmalıdır.");
+                        return;
+                      }
+
+                      setScheduleError("");
+                      onSave("DRAFT", moment.toISOString());
+                    }}
+                  >
+                    Zamanla
+                  </button>
+                  {scheduleError ? (
+                    <small className="admin-field__error" role="alert">
+                      {scheduleError}
+                    </small>
+                  ) : null}
+                </label>
+              </>
+            )}
+          </div>
+        )}
+      </footer>
     </div>
   );
 }
@@ -3382,6 +3663,25 @@ function createEmptyCategory(parentSlug: string | null = null): AdminCatalogCate
   };
 }
 
+/**
+ * Which wizard page a requirement belongs to, so a step is only blocked by
+ * fields the editor can actually see while standing on it.
+ */
+function stepOfField(fieldId: string) {
+  if (fieldId.startsWith("variant") || fieldId === "productVariants") {
+    return 2;
+  }
+
+  return 1;
+}
+
+const WIZARD_STEPS = [
+  { step: 1, label: "Konum ve Temel Bilgiler" },
+  { step: 2, label: "Fiyat ve Paket Seçenekleri" },
+  { step: 3, label: "Kart İçeriği" },
+  { step: 4, label: "Önizleme ve Yayın" }
+];
+
 function createEmptyVariant(): AdminCatalogVariant {
   return {
     id: undefined,
@@ -3441,6 +3741,7 @@ function createEmptyProduct(): AdminCatalogProduct {
     type: "VIDEO_PACKAGE",
     provider: "LOCAL",
     publishStatus: "DRAFT",
+    publishAt: null,
     isFeatured: false,
     sortOrder: 10,
     accentColor: "blue",

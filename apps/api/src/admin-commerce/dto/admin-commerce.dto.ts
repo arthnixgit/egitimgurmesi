@@ -3,6 +3,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsISO8601,
   IsInt,
   IsOptional,
   IsString,
@@ -179,6 +180,14 @@ export class SaveProductDto {
   @IsOptional()
   @IsEnum(ContentStatus)
   publishStatus?: ContentStatus;
+
+  /**
+   * ISO moment at which a draft should publish itself, or null to cancel a
+   * scheduled publish. Ignored unless the package is saved as a draft.
+   */
+  @IsOptional()
+  @IsISO8601()
+  publishAt?: string | null;
 
   @IsOptional()
   @IsBoolean()

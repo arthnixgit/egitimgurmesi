@@ -1292,6 +1292,8 @@ model Product {
   type                  ProductType
   provider              ExternalProvider          @default(LOCAL)
   publishStatus         ContentStatus             @default(DRAFT)
+  /// When set, a scheduled job publishes this package at this moment and clears the field.
+  publishAt             DateTime?
   isFeatured            Boolean                   @default(false)
   sortOrder             Int                       @default(0)
   accentColor           String?
@@ -1324,6 +1326,7 @@ model Product {
 
   @@index([type, publishStatus])
   @@index([organizationId, branchId])
+  @@index([publishStatus, publishAt])
   @@map("products")
 }
 

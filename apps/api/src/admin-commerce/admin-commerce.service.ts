@@ -358,6 +358,7 @@ export class AdminCommerceService {
           type: payload.type,
           provider: payload.provider,
           publishStatus: payload.publishStatus ?? ContentStatus.DRAFT,
+          publishAt: resolveScheduledPublishAt(payload.publishAt, payload.publishStatus ?? ContentStatus.DRAFT),
           isFeatured: payload.isFeatured ?? false,
           sortOrder: payload.sortOrder ?? 0,
           accentColor: normalizeNullableText(payload.accentColor),
@@ -432,6 +433,10 @@ export class AdminCommerceService {
           type: payload.type,
           provider: payload.provider,
           publishStatus: payload.publishStatus ?? existing.publishStatus,
+          publishAt: resolveScheduledPublishAt(
+            payload.publishAt,
+            payload.publishStatus ?? existing.publishStatus
+          ),
           isFeatured: payload.isFeatured ?? existing.isFeatured,
           sortOrder: payload.sortOrder ?? existing.sortOrder,
           accentColor: normalizeNullableText(payload.accentColor),
@@ -1006,6 +1011,18 @@ export class AdminCommerceService {
     if (product.publishStatus === ContentStatus.PUBLISHED) {
       await this.validatePublishReadiness(product);
     }
+
+    /*
+     * A package scheduled to publish itself has to be publishable now.
+     *
+     * Checking at save time means the editor is told immediately, in the
+     * wizard, that a package cannot go out on a timer because it has no price
+     * — instead of discovering at 03:00 that nothing happened and no one was
+     * there to read the reason.
+     */
+    if (product.publishStatus === ContentStatus.DRAFT && product.publishAt) {
+      await this.validatePublishReadiness(product);
+    }
   }
 
   private async validatePublishReadiness(product: SaveProductDto) {
@@ -1369,6 +1386,40 @@ function validateCategoryPayload(category: SaveProductCategoryDto) {
   }
 }
 
+/**
+ * When a package should publish itself, or null when it should not.
+ *
+ * A scheduled publish only makes sense for something that is not published
+ * yet: publishing now and "publish later" are mutually exclusive, and an
+ * archived package should not wake up on a timer. Anything in the past is
+ * refused rather than silently published on the next tick, because a date
+ * typed in the past is a mistake, not an instruction.
+ */
+function resolveScheduledPublishAt(
+  value: string | null | undefined,
+  publishStatus: ContentStatus
+): Date | null {
+  if (publishStatus !== ContentStatus.DRAFT) {
+    return null;
+  }
+
+  if (!value) {
+    return null;
+  }
+
+  const scheduled = new Date(value);
+
+  if (Number.isNaN(scheduled.getTime())) {
+    throw new BadRequestException("Yayın tarihi geçerli bir tarih olmalıdır.");
+  }
+
+  if (scheduled.getTime() <= Date.now()) {
+    throw new BadRequestException("Yayın tarihi gelecekte bir zaman olmalıdır.");
+  }
+
+  return scheduled;
+}
+
 function validateProductBasics(product: SaveProductDto) {
   if (!product.name?.trim()) {
     throw new BadRequestException("Paket adı zorunludur.");
@@ -1573,6 +1624,7 @@ function normalizeProduct(
     type: product.type,
     provider: product.provider,
     publishStatus: product.publishStatus,
+    publishAt: product.publishAt ? product.publishAt.toISOString() : null,
     isFeatured: product.isFeatured,
     sortOrder: product.sortOrder,
     accentColor: product.accentColor,
