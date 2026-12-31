@@ -84,6 +84,8 @@ export type SaveAdminCatalogVariantPayload = {
 };
 
 export type AdminCatalogProduct = {
+  /** ISO moment this draft publishes itself; null when not scheduled. */
+  publishAt?: string | null;
   id?: string;
   slug: string;
   name: string;
@@ -121,6 +123,8 @@ export type AdminCatalogProduct = {
 
 export type SaveAdminCatalogProductPayload = {
   id?: string;
+  /** ISO moment a draft should publish itself, or null for no schedule. */
+  publishAt?: string | null;
   slug: string;
   name: string;
   categorySlug?: string | null;

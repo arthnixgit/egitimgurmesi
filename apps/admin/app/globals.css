@@ -5304,6 +5304,191 @@ select.admin-input,
 
 /* A marketing page the public site never reads its sections from: shown as a
    pointer to the panel that really controls it, not as an editing target. */
+/* ---------------------------------------------------------------------
+   Package cockpit, list and wizard dialog.
+
+   The package editor used to render inline beneath the list, which made
+   /ticaret 14,438px tall — sixteen screens — so filling in a card meant
+   scrolling down and then back up to reach the save button. The editor is a
+   dialog now, and the page behind it is a filter cockpit over a list.
+   --------------------------------------------------------------------- */
+
+.admin-cockpit__actions {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.admin-record-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.admin-record-item__main {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+
+.admin-record-item__status select {
+  min-width: 108px;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-record-item__status select[data-status="PUBLISHED"] {
+  color: #075f67;
+}
+
+.admin-record-item__status select[data-status="ARCHIVED"] {
+  color: #6b7280;
+}
+
+/* The dialog. Scrolling happens inside it, so the page behind never grows. */
+.admin-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.55);
+  overflow: auto;
+}
+
+.admin-modal {
+  width: min(1040px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 20px;
+  border-radius: var(--admin-radius-card, 14px);
+  background: var(--admin-color-surface, #fff);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+}
+
+/* A hidden step must stay hidden even though its panel is display: grid. */
+.admin-modal [hidden] {
+  display: none !important;
+}
+
+.admin-wizard-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-wizard-rail__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid var(--admin-color-border, #dbe3ea);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--admin-muted, #5b6b7a);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-wizard-rail__step[data-active="true"] {
+  border-color: #0f7f83;
+  color: #075f67;
+  background: rgba(15, 127, 131, 0.1);
+}
+
+.admin-wizard-rail__step[data-blocked="true"] .admin-wizard-rail__index {
+  background: #be123c;
+  color: #fff;
+}
+
+.admin-wizard-rail__step:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.admin-wizard-rail__index {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--admin-color-border, #dbe3ea);
+  color: var(--admin-text, #1f2937);
+  font-size: 0.72rem;
+}
+
+.admin-wizard-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-color-border, #dbe3ea);
+}
+
+.admin-wizard-footer__reason {
+  flex: 1 1 260px;
+  margin: 0;
+  color: #9f1239;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.admin-wizard-publish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.admin-wizard-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+@media (max-width: 820px) {
+  .admin-record-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-modal__backdrop {
+    padding: 0;
+  }
+
+  .admin-modal {
+    width: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .admin-wizard-footer,
+  .admin-wizard-publish {
+    justify-content: stretch;
+  }
+}
+
 /* Everything holding a package save up, listed together under the buttons
    that triggered it rather than one server rejection at a time. */
 /* One line of plain-language guidance under a field whose value is not

@@ -314,6 +314,7 @@ function productDraft(input: Partial<AdminCatalogProduct>): AdminCatalogProduct 
     type: input.type ?? "COACHING",
     provider: input.provider ?? "LOCAL",
     publishStatus: input.publishStatus ?? "DRAFT",
+    publishAt: input.publishAt ?? null,
     isFeatured: input.isFeatured ?? false,
     sortOrder: input.sortOrder ?? 10,
     accentColor: input.accentColor ?? "blue",
@@ -454,6 +455,23 @@ describe("package save blockers", () => {
     const [blocker] = getProductSaveBlockers(productDraft({ variants: [variant({ title: "" })] }));
 
     assert.equal(blocker.message, "Seçenek başlığı girilmelidir.");
+  });
+
+  it("carries a schedule only on a package that stays closed", () => {
+    const when = "2027-06-01T07:00:00.000Z";
+
+    assert.equal(normalizeProductForSave(productDraft({}), "DRAFT", when).publishAt, when);
+    // Publishing now and publishing later are mutually exclusive, and an
+    // archived package must not wake up on a timer.
+    assert.equal(normalizeProductForSave(productDraft({}), "PUBLISHED", when).publishAt, null);
+    assert.equal(normalizeProductForSave(productDraft({}), "ARCHIVED", when).publishAt, null);
+  });
+
+  it("keeps an existing schedule when none is supplied, and clears it on request", () => {
+    const scheduled = productDraft({ publishAt: "2027-06-01T07:00:00.000Z" });
+
+    assert.equal(normalizeProductForSave(scheduled, "DRAFT").publishAt, "2027-06-01T07:00:00.000Z");
+    assert.equal(normalizeProductForSave(scheduled, "DRAFT", null).publishAt, null);
   });
 
   it("refuses a package with no options at all", () => {

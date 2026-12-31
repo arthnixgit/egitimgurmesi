@@ -231,11 +231,26 @@ export function normalizeCategoryForSave(
 
 export function normalizeProductForSave(
   product: AdminCatalogProduct,
-  publishStatus?: string
+  publishStatus?: string,
+  publishAt?: string | null
 ): SaveAdminCatalogProductPayload {
+  const nextStatus = publishStatus ?? product.publishStatus ?? "DRAFT";
+
   return {
     id: product.id,
-    publishStatus: publishStatus ?? product.publishStatus ?? "DRAFT",
+    publishStatus: nextStatus,
+    /*
+     * Only a draft can carry a schedule; publishing or archiving clears it.
+     *
+     * undefined means "leave the schedule alone", null means "clear it" — and
+     * ?? cannot tell those apart, which made cancelling a schedule impossible.
+     */
+    publishAt:
+      nextStatus === "DRAFT"
+        ? publishAt === undefined
+          ? product.publishAt ?? null
+          : publishAt
+        : null,
     slug: product.slug.trim(),
     name: product.name.trim(),
     categorySlug: product.categorySlug || null,
