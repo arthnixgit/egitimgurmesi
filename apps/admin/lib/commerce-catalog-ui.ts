@@ -562,6 +562,12 @@ export function getProductSaveBlockers(product: AdminCatalogProduct): ProductSav
     blockers.push({ fieldId: "productName", message: "Paket adı girilmelidir." });
   }
 
+  // Not enforced by validateProductBasics, but a package with no category
+  // cannot appear anywhere in the catalogue, so saving one is never useful.
+  if (!product.categorySlug?.trim()) {
+    blockers.push({ fieldId: "productSubcategory", message: "Ana kategori ve alt kategori seçilmelidir." });
+  }
+
   if (!isValidProductSlug(product.slug)) {
     blockers.push({
       fieldId: "productSlug",
