@@ -5313,22 +5313,74 @@ select.admin-input,
    dialog now, and the page behind it is a filter cockpit over a list.
    --------------------------------------------------------------------- */
 
+/* The packages board: one full-width column, because the editor is a dialog
+   and the old second column of .admin-record-grid sat empty beside a list
+   squeezed into 360px. */
+.admin-package-board {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.admin-package-board__heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* Filters and actions in one band: everything that decides what the list
+   shows, and the two things you can do to it, on the same line. */
+.admin-cockpit {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(140px, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-color-border, #dbe3ea);
+  border-radius: var(--admin-radius-card, 14px);
+  background: var(--admin-color-surface, #fff);
+  box-shadow: var(--admin-shadow-soft, 0 1px 2px rgba(15, 23, 42, 0.06));
+}
+
 .admin-cockpit__actions {
   display: flex;
   gap: 8px;
-  align-items: flex-end;
+  align-items: center;
 }
 
+.admin-package-list {
+  gap: 8px;
+}
+
+/* A row, not a card: name, where it sits, who supplies it, what state it is
+   in — aligned down the page so 38 packages can be scanned rather than read. */
 .admin-record-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
+  padding: 10px 14px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.admin-record-item:hover {
+  border-color: #0f7f83;
+  background: rgba(15, 127, 131, 0.04);
+}
+
+.admin-record-item--active {
+  border-color: #0f7f83;
+  background: rgba(15, 127, 131, 0.08);
 }
 
 .admin-record-item__main {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  justify-items: start;
   padding: 0;
   border: 0;
   background: none;
@@ -5339,19 +5391,74 @@ select.admin-input,
   min-width: 0;
 }
 
-.admin-record-item__status select {
-  min-width: 108px;
-  padding: 5px 8px;
-  font-size: 0.8rem;
-  font-weight: 800;
+.admin-record-item__name {
+  font-weight: 850;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.admin-record-item__path {
+  color: var(--admin-muted, #5b6b7a);
+  font-size: 0.84rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-record-item__status select {
+  min-width: 112px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+/* Status reads at a glance, in the same colours the rest of the panel uses
+   for live, held back and retired. */
 .admin-record-item__status select[data-status="PUBLISHED"] {
+  border-color: rgba(15, 127, 131, 0.45);
+  background: rgba(15, 127, 131, 0.12);
   color: #075f67;
 }
 
+.admin-record-item__status select[data-status="DRAFT"] {
+  border-color: rgba(245, 166, 35, 0.5);
+  background: rgba(245, 166, 35, 0.14);
+  color: #81520e;
+}
+
 .admin-record-item__status select[data-status="ARCHIVED"] {
-  color: #6b7280;
+  border-color: var(--admin-color-border, #dbe3ea);
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+@media (max-width: 1100px) {
+  .admin-cockpit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-cockpit__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  /*
+   * Stack the text but keep the status control beside it. Grid items stretch
+   * by default, which turned the provider pill and the status select into
+   * full-width bars and made every row about 300px tall.
+   */
+  .admin-record-item__main {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 3px;
+  }
+
+  .admin-record-item__main .admin-order-pill {
+    margin-top: 2px;
+  }
 }
 
 /* The dialog. Scrolling happens inside it, so the page behind never grows. */
@@ -5469,10 +5576,6 @@ select.admin-input,
 }
 
 @media (max-width: 820px) {
-  .admin-record-item {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .admin-modal__backdrop {
     padding: 0;
   }
