@@ -418,22 +418,70 @@ async function request<T>(path: string, init?: RequestInit) {
   return (await response.json()) as T;
 }
 
+/**
+ * Staff tokens live in sessionStorage, not localStorage.
+ *
+ * In localStorage they survived the browser closing, so opening
+ * admin.egitimgurmesi.com walked straight into the panel without ever asking
+ * who was at the keyboard — on a panel that controls a live public site and a
+ * commercial catalogue. sessionStorage ends with the tab, so reopening asks.
+ *
+ * The trade is that each tab is its own session: a second tab signs in again.
+ *
+ * Read through globalThis rather than window: this module is imported during
+ * server rendering and under the unit-test runner, where window does not
+ * exist, and a bare reference would throw rather than simply find no session.
+ */
+function staffTokenStore(): Storage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    // Storage can throw outright in private modes and sandboxed frames.
+    return null;
+  }
+}
+
+/**
+ * Drop any tokens an earlier build left in localStorage, so nobody keeps an
+ * immortal session from before this change.
+ *
+ * Only on save and on logout, never on a read: clearing storage as a side
+ * effect of looking at a token would make an ordinary failed request
+ * indistinguishable from a session being thrown away.
+ */
+function clearLegacyPersistentTokens() {
+  try {
+    const legacy = globalThis.localStorage;
+
+    if (!legacy) {
+      return;
+    }
+
+    legacy.removeItem(ACCESS_TOKEN_KEY);
+    legacy.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // Nothing here is essential; the new store is the authority.
+  }
+}
+
 export function saveStaffTokens(payload: Pick<StaffAuthResponse, "accessToken" | "refreshToken">) {
-  localStorage.setItem(ACCESS_TOKEN_KEY, payload.accessToken);
-  localStorage.setItem(REFRESH_TOKEN_KEY, payload.refreshToken);
+  clearLegacyPersistentTokens();
+  staffTokenStore()?.setItem(ACCESS_TOKEN_KEY, payload.accessToken);
+  staffTokenStore()?.setItem(REFRESH_TOKEN_KEY, payload.refreshToken);
 }
 
 export function clearStaffTokens() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  clearLegacyPersistentTokens();
+  staffTokenStore()?.removeItem(ACCESS_TOKEN_KEY);
+  staffTokenStore()?.removeItem(REFRESH_TOKEN_KEY);
 }
 
 function getStaffAccessToken() {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
+  return staffTokenStore()?.getItem(ACCESS_TOKEN_KEY) ?? null;
 }
 
 function getStaffRefreshToken() {
-  return localStorage.getItem(REFRESH_TOKEN_KEY);
+  return staffTokenStore()?.getItem(REFRESH_TOKEN_KEY) ?? null;
 }
 
 export function fetchBootstrapStatus() {

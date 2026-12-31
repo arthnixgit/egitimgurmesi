@@ -1208,6 +1208,7 @@ export default function AdminCommercePage() {
 
               <div className="admin-record-editor">
                 <ProductForm
+                  key={selectedProductId}
                   draft={productDraft}
                   categories={categories}
                   dirty={isProductDirty}
@@ -1971,11 +1972,25 @@ function ProductForm({
 
   const canShowExternalMapping = draft.provider === "UNIKAZAN";
   const [mediaBusy, setMediaBusy] = useState(false);
+  /*
+   * The main category needs somewhere of its own to live.
+   *
+   * It used to be derived purely from draft.categorySlug, which holds the
+   * SUB-category — so on a new package, choosing a main category wrote
+   * categorySlug: null, the derived value stayed empty, and the select snapped
+   * straight back to "Ana kategori seç". The sub-category list is gated on
+   * that value, so it never unlocked and "Yeni Paket" could not be completed
+   * at all; packages could only be created from inside a subcategory, where
+   * the category arrives pre-filled.
+   */
+  const [pendingRootSlug, setPendingRootSlug] = useState("");
   const rootCategories = getRootCategories(categories);
   const selectedRoot = getRootForCategory(categories, draft.categorySlug);
   const selectedCategory = categories.find((category) => category.slug === draft.categorySlug) ?? null;
   const selectedSubcategorySlug = selectedCategory?.parentSlug ? selectedCategory.slug : "";
-  const selectedRootSlug = selectedRoot?.slug ?? "";
+  // A chosen sub-category always wins; the local choice only carries the gap
+  // between picking a main category and picking a child of it.
+  const selectedRootSlug = selectedRoot?.slug ?? pendingRootSlug;
   const activeSubcategoryOptions = getSubcategoriesForRoot(categories, selectedRootSlug);
   const subcategoryOptions =
     selectedCategory?.parentSlug === selectedRootSlug &&
@@ -2160,7 +2175,7 @@ function ProductForm({
         </div>
       ) : null}
 
-      {categoryPath.hasMissingSubcategory ? (
+      {draft.id && categoryPath.hasMissingSubcategory ? (
         <div className="admin-message admin-message--error">Alt kategori ataması eksik</div>
       ) : null}
 
@@ -2180,6 +2195,8 @@ function ProductForm({
               onChange={(event) => {
                 const nextRootSlug = event.target.value;
                 const currentChildStillValid = selectedCategory?.parentSlug === nextRootSlug;
+
+                setPendingRootSlug(nextRootSlug);
                 onChange({
                   ...draft,
                   categorySlug: currentChildStillValid ? selectedCategory?.slug ?? null : null
@@ -2211,6 +2228,9 @@ function ProductForm({
                 </option>
               ))}
             </select>
+            {blockerFor("productSubcategory") ? (
+              <small className="admin-field__error">{blockerFor("productSubcategory")}</small>
+            ) : null}
           </div>
           <div className="admin-field">
             <label htmlFor="productName">Paket Adı *</label>

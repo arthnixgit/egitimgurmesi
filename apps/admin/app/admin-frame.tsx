@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { fetchDeploymentStatus, type DeploymentStatus } from "../lib/deploy-client";
-import { fetchStaffOverview } from "../lib/auth-client";
+import { fetchStaffOverview, logoutStaff } from "../lib/auth-client";
 import { resolveSiteUrl } from "../lib/site-url";
 import { useClientValue } from "../lib/use-client-value";
 import { AdminSessionManager } from "./admin-session-manager";
@@ -184,6 +184,13 @@ const unframedRoutes = ["/", "/giris", "/kurulum"];
 
 export function AdminFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  async function handleLogout() {
+    // Clears the session server-side as well as locally, then leaves the panel.
+    await logoutStaff();
+    router.replace("/giris?reason=manual");
+  }
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [deploymentStatus, setDeploymentStatus] = useState<DeploymentStatus | null>(null);
   const [overview, setOverview] = useState<StaffOverview | null>(null);
@@ -341,9 +348,15 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
               Güncelleme var
             </Link>
           ) : null}
-          <Link className="admin-button--ghost" href="/giris">
-            Hesap değiştir
-          </Link>
+          {/*
+            This used to be a plain link to /giris labelled "Hesap değiştir".
+            It navigated to the login page while leaving the session entirely
+            valid, so the one control that looked like a way out was not one —
+            and on this shared header there was no logout at all.
+          */}
+          <button className="admin-button--ghost" type="button" onClick={() => void handleLogout()}>
+            Çıkış Yap
+          </button>
         </header>
 
         {children}

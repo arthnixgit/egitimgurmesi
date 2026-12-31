@@ -26,6 +26,7 @@ describe("Admin website content client payloads", () => {
   afterEach(() => {
     delete (globalThis as { fetch?: typeof fetch }).fetch;
     delete (globalThis as { localStorage?: Storage }).localStorage;
+    delete (globalThis as { sessionStorage?: Storage }).sessionStorage;
   });
 
   it("strips site-settings response-only fields from write payloads", () => {
@@ -124,7 +125,7 @@ describe("Admin website content client payloads", () => {
 
   it("keeps a 403 media upload rejection from clearing the staff session", async () => {
     const removedKeys: string[] = [];
-    (globalThis as { localStorage?: Storage }).localStorage = {
+    (globalThis as { sessionStorage?: Storage }).sessionStorage = {
       getItem: (key: string) => (key.includes("access") ? "access-token" : "refresh-token"),
       setItem: () => undefined,
       removeItem: (key: string) => {
@@ -156,7 +157,7 @@ describe("Admin website content client payloads", () => {
 });
 
 function installStaffStorage() {
-  (globalThis as { localStorage?: Storage }).localStorage = {
+  (globalThis as { sessionStorage?: Storage }).sessionStorage = {
     getItem: (key: string) => (key.includes("access") ? "access-token" : "refresh-token"),
     setItem: () => undefined,
     removeItem: () => undefined,

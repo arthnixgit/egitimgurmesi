@@ -403,6 +403,13 @@ describe("package save blockers", () => {
     assert.equal(deriveVariantSku("", 0), "");
   });
 
+  it("requires a category, which the API does not check but the catalogue needs", () => {
+    // The fixture coalesces with ??, so "" is how absence is expressed here.
+    const blockers = getProductSaveBlockers(productDraft({ categorySlug: "" }));
+
+    assert.deepEqual(blockers.map((blocker) => blocker.fieldId), ["productSubcategory"]);
+  });
+
   it("passes a package that is ready to save", () => {
     assert.deepEqual(getProductSaveBlockers(productDraft({})), []);
   });
@@ -412,13 +419,14 @@ describe("package save blockers", () => {
       productDraft({
         name: "",
         slug: "",
+        categorySlug: "",
         variants: [variant({ title: "", sku: "", price: "" })]
       })
     );
 
     assert.deepEqual(
       blockers.map((blocker) => blocker.fieldId),
-      ["productName", "productSlug", "variantTitle-0", "variantSku-0", "variantPrice-0"]
+      ["productName", "productSubcategory", "productSlug", "variantTitle-0", "variantSku-0", "variantPrice-0"]
     );
   });
 

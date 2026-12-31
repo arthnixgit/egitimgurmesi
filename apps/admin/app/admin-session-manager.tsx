@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { clearStaffTokens, logoutStaff } from "../lib/auth-client";
 
-const ADMIN_TIMEOUT_MS = 30 * 60 * 1000;
-const WARNING_BEFORE_TIMEOUT_MS = 2 * 60 * 1000;
+const ADMIN_TIMEOUT_MS = 10 * 60 * 1000;
+const WARNING_BEFORE_TIMEOUT_MS = 60 * 1000;
 const ACTIVITY_THROTTLE_MS = 15 * 1000;
 const CHANNEL_NAME = "ega-admin-session";
 const STORAGE_EVENT_KEY = "ega_admin_session_event";
@@ -28,8 +28,12 @@ type AdminSessionManagerProps = {
 export function AdminSessionManager({ roleKeys }: AdminSessionManagerProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const isSuperAdmin = Boolean(roleKeys?.includes("super-admin"));
-  const enabled = Boolean(roleKeys?.length) && !isSuperAdmin;
+  /*
+   * The idle logout used to exempt super-admin, which is the one account that
+   * can change anything in the panel — so the only session that never expired
+   * was the most privileged one. Everyone with a role is covered now.
+   */
+  const enabled = Boolean(roleKeys?.length);
   const [warningOpen, setWarningOpen] = useState(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const lastActivityRef = useRef(Date.now());
