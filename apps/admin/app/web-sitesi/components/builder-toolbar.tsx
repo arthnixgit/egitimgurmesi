@@ -49,6 +49,7 @@ export function BuilderToolbar({
   canPublish,
   canUndo,
   canRedo,
+  onOpenPreview,
   actions
 }: {
   pages: AdminMarketingPage[];
@@ -59,6 +60,7 @@ export function BuilderToolbar({
   canPublish: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  onOpenPreview: () => void;
   actions: BuilderActions;
 }) {
   // window is unavailable during server rendering, so the live-site URL is
@@ -149,6 +151,11 @@ export function BuilderToolbar({
       </div>
 
       <div className="admin-builder-toolbar__right">
+        {/* Top-right, in a bar that stays put: the preview is one click away
+            from anywhere in a long form. */}
+        <button className="admin-button--ghost" type="button" onClick={onOpenPreview}>
+          Canlı Görünüm
+        </button>
         {/*
           Drafts autosave, so there is no save button to press. The single
           deliberate action left is putting the work on the website, and it is

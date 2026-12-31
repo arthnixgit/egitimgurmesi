@@ -5059,10 +5059,18 @@ select.admin-input,
   background: var(--admin-color-surface);
 }
 
+/*
+ * Two panes: navigation, then the editor.
+ *
+ * The third column held the settings in 376px at best, and below 1500px it
+ * dropped underneath the canvas entirely — so the one pane people type in was
+ * the least usable thing on the page. The preview moved behind the Canlı
+ * Görünüm button and the editor took its width.
+ */
 .admin-website-builder__layout {
   display: grid;
-  grid-template-columns: minmax(220px, clamp(220px, 18vw, 300px)) minmax(0, 1fr) minmax(340px, clamp(340px, 28vw, 460px));
-  gap: 14px;
+  grid-template-columns: minmax(220px, clamp(220px, 19vw, 300px)) minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
   width: 100%;
   max-width: 100%;
@@ -5080,15 +5088,17 @@ select.admin-input,
   box-shadow: var(--admin-shadow-soft);
 }
 
-.admin-website-builder__left,
-.admin-website-builder__right {
-  position: sticky;
-  top: 92px;
+.admin-website-builder__left {
   display: grid;
   gap: 14px;
-  max-height: calc(100dvh - 116px);
-  overflow: auto;
   padding: 16px;
+}
+
+/* Full width, scrolling with the page: the fields are the work surface. */
+.admin-website-builder__right {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
 }
 
 .admin-website-builder__right {
@@ -6043,7 +6053,10 @@ select.admin-input,
 
 .admin-builder-toolbar {
   position: sticky;
-  top: 0;
+  /* The app header is itself sticky at top 0 and ~84px tall, so top: 0 parked
+     this bar behind it. Canlı Görünüm lives in this bar, and it has to stay
+     visible for that to mean anything. */
+  top: 84px;
   z-index: 15;
   display: grid;
   grid-template-columns: minmax(260px, 1fr) auto minmax(280px, 1fr);
@@ -6117,6 +6130,19 @@ select.admin-input,
 .admin-builder-toolbar__saved {
   color: var(--admin-muted);
   font-size: 0.82rem;
+}
+
+/* The preview, when it is asked for. */
+.admin-modal--preview {
+  width: min(1240px, 100%);
+}
+
+.admin-modal__bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
 }
 
 .admin-builder-badge {
@@ -7234,12 +7260,11 @@ select.admin-input,
  */
 @media (min-width: 1181px) and (max-width: 1500px) {
   .admin-website-builder__layout {
-    grid-template-columns: minmax(200px, 236px) minmax(0, 1fr) minmax(312px, 376px);
-    gap: 12px;
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+    gap: 13px;
   }
 
-  .admin-website-builder__left,
-  .admin-website-builder__right {
+  .admin-website-builder__left {
     padding: 13px;
   }
 
@@ -7256,20 +7281,10 @@ select.admin-input,
 
 @media (max-width: 820px) {
   /*
-   * On a phone the canvas renders a desktop-width page inside a 375px column,
-   * so it is unreadable, and it pushed the first editable field more than five
-   * screens down. The toolbar still offers Önizle and Canlı Sayfa for checking
-   * the result.
+   * The canvas is no longer in the layout at all — it opens on request — so
+   * the rule that hid it here is gone, and the width switch is useful again
+   * because it now sizes the preview inside that dialog.
    */
-  .admin-website-builder__layout > .admin-website-builder__canvas {
-    display: none;
-  }
-
-  /* A preview-width switch with no preview to size. */
-  .admin-builder-segment {
-    display: none;
-  }
-
   .admin-website-builder__left {
     max-height: 260px;
   }

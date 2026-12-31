@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import type {
   AdminFreeMaterialCategory,
   AdminFreeMaterialItem,
@@ -57,6 +57,7 @@ export function WebsiteBuilderShell({
   setSuccessStories: Dispatch<SetStateAction<AdminSuccessStoriesDocument>>;
   actions: BuilderActions;
 }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const selectedAreaLabel =
     areas.find((area) => area.key === selection.selectedArea)?.label ?? "Web Sitesi Yönetimi";
 
@@ -83,6 +84,7 @@ export function WebsiteBuilderShell({
         canPublish={canPublish}
         canUndo={canUndo}
         canRedo={canRedo}
+        onOpenPreview={() => setPreviewOpen(true)}
         actions={actions}
       />
 
@@ -100,25 +102,15 @@ export function WebsiteBuilderShell({
           />
         </section>
       ) : (
+        /*
+         * Two panes, not three. The settings column was 376px wide at best and
+         * dropped below the canvas on any ordinary laptop, which made the one
+         * pane people actually type in the least usable thing on the page.
+         * The editor takes the width now and the preview moved behind the
+         * Canlı Görünüm button in the sticky toolbar.
+         */
         <section className="admin-website-builder__layout" data-mode={selection.responsiveMode}>
           <BuilderLeftPanel areas={areas} pages={data.pages} selection={selection} actions={actions} />
-          <BuilderCanvas
-            selectedArea={selection.selectedArea}
-            selection={selection}
-            settings={data.settings}
-            navigation={data.navigation}
-            currentPage={currentPage}
-            currentSection={currentSection}
-            materials={data.materials}
-            currentMaterialCategory={currentMaterialCategory}
-            currentMaterialItem={currentMaterialItem}
-            staffProfiles={data.staffProfiles}
-            successStories={data.successStories}
-            areaLoading={status.areaLoading}
-            previewUrl={status.previewUrl}
-            previewLoading={status.previewLoading}
-            actions={actions}
-          />
           <BuilderInspector
             data={data}
             selection={selection}
@@ -132,6 +124,44 @@ export function WebsiteBuilderShell({
           />
         </section>
       )}
+
+      {previewOpen ? (
+        <div
+          className="admin-modal__backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setPreviewOpen(false);
+            }
+          }}
+        >
+          <div className="admin-modal admin-modal--preview" role="dialog" aria-modal="true" aria-label="Canlı görünüm">
+            <div className="admin-modal__bar">
+              <strong>Canlı görünüm — {selectedAreaLabel}</strong>
+              <button className="admin-button--ghost" type="button" onClick={() => setPreviewOpen(false)}>
+                Kapat
+              </button>
+            </div>
+            <BuilderCanvas
+              selectedArea={selection.selectedArea}
+              selection={selection}
+              settings={data.settings}
+              navigation={data.navigation}
+              currentPage={currentPage}
+              currentSection={currentSection}
+              materials={data.materials}
+              currentMaterialCategory={currentMaterialCategory}
+              currentMaterialItem={currentMaterialItem}
+              staffProfiles={data.staffProfiles}
+              successStories={data.successStories}
+              areaLoading={status.areaLoading}
+              previewUrl={status.previewUrl}
+              previewLoading={status.previewLoading}
+              actions={actions}
+            />
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
