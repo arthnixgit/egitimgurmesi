@@ -261,6 +261,8 @@ export default function AdminCommercePage() {
    * in a card meant scrolling down and then back up to reach Kaydet.
    */
   const [editorOpen, setEditorOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [productStatusFilter, setProductStatusFilter] = useState("");
   const [expandedRootSlug, setExpandedRootSlug] = useState("");
   const [productRootFilter, setProductRootFilter] = useState("");
   const [productSubcategoryFilter, setProductSubcategoryFilter] = useState("");
@@ -432,9 +434,24 @@ export default function AdminCommercePage() {
           return false;
         }
 
+        if (productStatusFilter && product.publishStatus !== productStatusFilter) {
+          return false;
+        }
+
+        // Thirty-eight packages is more than anyone scans by eye.
+        const query = productSearch.trim().toLocaleLowerCase("tr-TR");
+
+        if (
+          query &&
+          !product.name.toLocaleLowerCase("tr-TR").includes(query) &&
+          !product.slug.toLocaleLowerCase("tr-TR").includes(query)
+        ) {
+          return false;
+        }
+
         return true;
       }),
-    [categories, productRootFilter, productSubcategoryFilter, products]
+    [categories, productRootFilter, productSearch, productStatusFilter, productSubcategoryFilter, products]
   );
   const productReadiness = useMemo(
     () => getPublishReadiness(productDraft, categories),
@@ -1217,19 +1234,32 @@ export default function AdminCommercePage() {
           ) : null}
 
           {canManageCatalog && activeTab === "products" ? (
-            <div className="admin-record-grid">
+            /* One column, full width: the editor is a dialog now, so the old
+               second column sat empty beside a list squeezed into 360px. */
+            <div className="admin-package-board">
               <div className="admin-record-list">
-                <div className="admin-toolbar admin-toolbar--split">
+                <div className="admin-package-board__heading">
                   <div className="admin-editor-meta">
                     <span className="admin-badge">Paket Listesi</span>
-                    <span className="admin-editor-meta__text">Paket kataloğu</span>
+                    <span className="admin-editor-meta__text">
+                      {filteredProducts.length} paket
+                      {filteredProducts.length !== products.length ? ` / ${products.length}` : ""}
+                    </span>
                   </div>
-                  <button className="admin-button" type="button" onClick={() => void handleAddPackage()}>
-                    Yeni Paket
-                  </button>
                 </div>
 
-                <div className="admin-filter-grid">
+                <div className="admin-cockpit">
+                  <div className="admin-field">
+                    <label htmlFor="productSearch">Paket ara</label>
+                    <input
+                      id="productSearch"
+                      className="admin-input"
+                      type="search"
+                      placeholder="Paket adı"
+                      value={productSearch}
+                      onChange={(event) => setProductSearch(event.target.value)}
+                    />
+                  </div>
                   <div className="admin-field">
                     <label htmlFor="productRootFilter">Ana Kategori</label>
                     <select
@@ -1263,6 +1293,22 @@ export default function AdminCommercePage() {
                       ))}
                     </select>
                   </div>
+                  <div className="admin-field">
+                    <label htmlFor="productStatusFilter">Durum</label>
+                    <select
+                      id="productStatusFilter"
+                      className="admin-input admin-select"
+                      value={productStatusFilter}
+                      onChange={(event) => setProductStatusFilter(event.target.value)}
+                    >
+                      <option value="">Tüm durumlar</option>
+                      {packageStatusOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="admin-cockpit__actions">
                     <button className="admin-button" type="button" onClick={() => void handleAddPackage()}>
                       Ekle
@@ -1283,7 +1329,12 @@ export default function AdminCommercePage() {
                   </div>
                 </div>
 
-                <div className="admin-record-list__items">
+                <div className="admin-record-list__items admin-package-list">
+                  {filteredProducts.length === 0 ? (
+                    <p className="admin-empty-state">
+                      Bu filtrelerle eşleşen paket yok. Filtreleri temizleyin veya yeni bir paket ekleyin.
+                    </p>
+                  ) : null}
                   {filteredProducts.map((product) => {
                     const path = getProductCategoryPath(product, categories);
 
@@ -1304,15 +1355,11 @@ export default function AdminCommercePage() {
                           aria-pressed={selectedProductId === (product.id ?? "new")}
                           onClick={() => void handleSelectProduct(product.id ?? "")}
                         >
-                          <div className="admin-record-item__top">
-                            <strong>{product.name}</strong>
-                            <span className="admin-order-pill">{labelFrom(providerLabels, product.provider)}</span>
-                          </div>
-                          <div className="admin-record-item__meta">
-                            <span>{path.label}</span>
-                          </div>
+                          <span className="admin-record-item__name">{product.name}</span>
+                          <span className="admin-record-item__path">{path.label}</span>
+                          <span className="admin-order-pill">{labelFrom(providerLabels, product.provider)}</span>
                           {path.hasMissingSubcategory ? (
-                            <div className="admin-warning-line">Alt kategori ataması eksik</div>
+                            <span className="admin-warning-line">Alt kategori ataması eksik</span>
                           ) : null}
                         </button>
                         <label className="admin-record-item__status">
