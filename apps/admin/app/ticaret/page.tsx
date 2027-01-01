@@ -343,15 +343,15 @@ export default function AdminCommercePage() {
           setCategorySnapshot(snapshotCategory(nextCategory));
         }
 
-        if (productsResponse[0]) {
-          const nextProduct = cloneProduct(productsResponse[0]);
-          const root = getRootForCategory(categoriesResponse, nextProduct.categorySlug);
-          setSelectedProductId(productsResponse[0].id ?? "new");
-          setProductDraft(nextProduct);
-          setProductSnapshot(snapshotProduct(nextProduct));
-          setProductRootFilter(root?.slug ?? "");
-          setProductSubcategoryFilter(nextProduct.categorySlug ?? "");
-        }
+        /*
+         * The board opens with every package and nothing selected.
+         *
+         * This used to preselect the first package and set the category
+         * filters to match it — necessary when the editor was always open
+         * inline and needed something to show. With the editor in a dialog it
+         * left Düzenle enabled for a package nobody chose, and quietly filtered
+         * the list down to one category on arrival.
+         */
 
         if (canReadOrders && ordersResponse[0]) {
           const detail = await fetchAdminOrder(ordersResponse[0].orderNumber);
