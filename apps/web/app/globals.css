@@ -279,6 +279,10 @@ textarea {
 }
 
 .ega-header__inner {
+  /* Containing block for .ega-nav__mega-panel: the panel is centred with
+     left:50%, and this column is itself centred in the viewport, so the panel
+     can no longer be pushed off-screen by a left-sitting trigger. */
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -389,7 +393,10 @@ textarea {
 }
 
 .ega-nav__item--mega {
-  position: relative;
+  /* Deliberately not a containing block -- see .ega-header__inner. The mega
+     panel must centre on the page, not on this trigger. Submenus are unaffected:
+     they anchor to .ega-nav__mega-group, which is positioned in its own right. */
+  position: static;
 }
 
 .ega-nav__link,
@@ -455,7 +462,7 @@ textarea {
 
 .ega-nav__mega-panel {
   position: absolute;
-  top: calc(100% - 8px);
+  top: calc(100% + 6px);
   left: 50%;
   z-index: 30;
   min-width: 980px;
@@ -9365,22 +9372,12 @@ textarea {
     content: "Diğerleri";
   }
 
+  /* Hidden on narrow screens: <FloatingWhatsAppLink> already puts a WhatsApp
+     button in the bottom-right corner, and this one used to float over the page
+     content as a centred pill. The desktop rule keeps the side tab, which sits
+     outside the content column and overlaps nothing. */
   .ega-contact-bookmark {
-    top: auto;
-    right: 50%;
-    bottom: 92px;
-    min-height: 52px;
-    min-width: 0;
-    padding: 0 18px;
-    border-radius: 999px;
-    transform: translateX(50%);
-    writing-mode: horizontal-tb;
-    text-orientation: mixed;
-    letter-spacing: 0.01em;
-  }
-
-  .ega-contact-bookmark:hover {
-    transform: translateX(50%) translateY(-2px);
+    display: none;
   }
 }
 
