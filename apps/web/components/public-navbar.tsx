@@ -294,185 +294,193 @@ export function PublicNavbar({
   const navigationItems = navigationSnapshot.enabled ? navigationSnapshot.items : [];
 
   return (
-    <header className="ega-header">
-      <div className="ega-header__inner">
-        <Link className="ega-brand" href="/" aria-label={`${siteSettings.siteName} ana sayfa`}>
-          <BrandLogoImage
-            src={siteSettings.logoPrimaryUrl}
-            fallbackSrc={fallbackSiteSettings.logoPrimaryUrl}
-            alt={siteSettings.logoAltText}
-            className="ega-brand__logo ega-brand__logo--desktop"
-            width={152}
-            height={80}
-            priority
-            source="primary"
-          />
-          <BrandLogoImage
-            src={siteSettings.logoCompactUrl}
-            fallbackSrc={fallbackSiteSettings.logoCompactUrl}
-            alt={siteSettings.logoAltText}
-            className="ega-brand__logo ega-brand__logo--compact"
-            width={80}
-            height={80}
-            priority
-            source="compact"
-          />
-          {/* Optional since the customer asked to be able to drop it; the text is
-              the site name from Genel Ayarlar instead of a hardcoded string. */}
-          {shouldShowNavbarWordmark(siteSettings) ? (
-            <div className="ega-brand__copy">
-              <strong>{siteSettings.siteName}</strong>
-            </div>
-          ) : null}
-        </Link>
+    <>
+      {/* The mobile drawer is a sibling of <header>, not a child of it.
+          .ega-header sets backdrop-filter, which makes it the containing
+          block for position:fixed descendants -- inside it the drawer's
+          `inset: 68px 0 0` resolved against the 78px header and collapsed
+          to a few pixels tall, so its backdrop caught no taps and the menu
+          would not close. Out here it resolves against the viewport. */}
+      <header className="ega-header">
+        <div className="ega-header__inner">
+          <Link className="ega-brand" href="/" aria-label={`${siteSettings.siteName} ana sayfa`}>
+            <BrandLogoImage
+              src={siteSettings.logoPrimaryUrl}
+              fallbackSrc={fallbackSiteSettings.logoPrimaryUrl}
+              alt={siteSettings.logoAltText}
+              className="ega-brand__logo ega-brand__logo--desktop"
+              width={152}
+              height={80}
+              priority
+              source="primary"
+            />
+            <BrandLogoImage
+              src={siteSettings.logoCompactUrl}
+              fallbackSrc={fallbackSiteSettings.logoCompactUrl}
+              alt={siteSettings.logoAltText}
+              className="ega-brand__logo ega-brand__logo--compact"
+              width={80}
+              height={80}
+              priority
+              source="compact"
+            />
+            {/* Optional since the customer asked to be able to drop it; the text is
+                the site name from Genel Ayarlar instead of a hardcoded string. */}
+            {shouldShowNavbarWordmark(siteSettings) ? (
+              <div className="ega-brand__copy">
+                <strong>{siteSettings.siteName}</strong>
+              </div>
+            ) : null}
+          </Link>
 
-        <button
-          type="button"
-          className="ega-mobile-nav-toggle"
-          aria-label={mobileMenuOpen ? "Menüyü kapat" : "Menüyü aç"}
-          aria-expanded={mobileMenuOpen}
-          onClick={() => {
-            closeMegaMenu();
-            setMobileMenuOpen((current) => !current);
-          }}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
+          <button
+            type="button"
+            className="ega-mobile-nav-toggle"
+            aria-label={mobileMenuOpen ? "Menüyü kapat" : "Menüyü aç"}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => {
+              closeMegaMenu();
+              setMobileMenuOpen((current) => !current);
+            }}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
 
-        <nav
-          className="ega-nav"
-          aria-label="Ana gezinme"
-          data-scroll-settling={isScrollSettling}
-          onPointerLeave={scheduleMegaMenuClose}
-        >
-          {navigationItems.map((item) => {
-            if (!item.megaMenuColumns) {
+          <nav
+            className="ega-nav"
+            aria-label="Ana gezinme"
+            data-scroll-settling={isScrollSettling}
+            onPointerLeave={scheduleMegaMenuClose}
+          >
+            {navigationItems.map((item) => {
+              if (!item.megaMenuColumns) {
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    className="ega-nav__link"
+                    target={item.target}
+                    rel={item.target === "_blank" ? "noreferrer" : undefined}
+                    onPointerEnter={closeMegaMenu}
+                    onFocus={closeMegaMenu}
+                  >
+                    {item.label}
+                  </a>
+                );
+              }
+
+              const columns = item.megaMenuColumns;
+              const isOpen = openMegaMenuId === item.id;
+              // Sub-items with no links of their own (menus authored in the panel)
+              // read as a plain vertical dropdown rather than a row of tabs.
+              const layout = columns.some((column) => column.items?.length) ? "mega" : "list";
+              const activeColumn =
+                columns.find((column) => column.id === activeMegaColumnId) ?? null;
+
               return (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  className="ega-nav__link"
-                  target={item.target}
-                  rel={item.target === "_blank" ? "noreferrer" : undefined}
-                  onPointerEnter={closeMegaMenu}
-                  onFocus={closeMegaMenu}
-                >
-                  {item.label}
-                </a>
-              );
-            }
-
-            const columns = item.megaMenuColumns;
-            const isOpen = openMegaMenuId === item.id;
-            // Sub-items with no links of their own (menus authored in the panel)
-            // read as a plain vertical dropdown rather than a row of tabs.
-            const layout = columns.some((column) => column.items?.length) ? "mega" : "list";
-            const activeColumn =
-              columns.find((column) => column.id === activeMegaColumnId) ?? null;
-
-            return (
-              <div
-                key={item.id}
-                className="ega-nav__item ega-nav__item--mega"
-                onPointerEnter={() => {
-                  if (!isScrollSettling) {
-                    openMegaMenu(item.id);
-                  }
-                }}
-                onFocusCapture={() => {
-                  if (!isScrollSettling) {
-                    openMegaMenu(item.id);
-                  }
-                }}
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                    scheduleMegaMenuClose();
-                  }
-                }}
-              >
-                <Link
-                  href={item.href}
-                  className="ega-nav__trigger"
-                  aria-expanded={isOpen}
-                  aria-haspopup="true"
-                  data-open={isOpen}
-                >
-                  <span>{item.label}</span>
-                  <span className="ega-nav__chevron" aria-hidden="true">
-                    ▾
-                  </span>
-                </Link>
-
                 <div
-                  className="ega-nav__mega-panel"
-                  data-open={isOpen}
-                  data-layout={layout}
-                  onPointerEnter={clearCloseTimer}
+                  key={item.id}
+                  className="ega-nav__item ega-nav__item--mega"
+                  onPointerEnter={() => {
+                    if (!isScrollSettling) {
+                      openMegaMenu(item.id);
+                    }
+                  }}
+                  onFocusCapture={() => {
+                    if (!isScrollSettling) {
+                      openMegaMenu(item.id);
+                    }
+                  }}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      scheduleMegaMenuClose();
+                    }
+                  }}
                 >
-                  <div className="ega-nav__mega-strip">
-                    {columns.map((column) => {
-                      const isActive = activeColumn?.id === column.id;
+                  <Link
+                    href={item.href}
+                    className="ega-nav__trigger"
+                    aria-expanded={isOpen}
+                    aria-haspopup="true"
+                    data-open={isOpen}
+                  >
+                    <span>{item.label}</span>
+                    <span className="ega-nav__chevron" aria-hidden="true">
+                      ▾
+                    </span>
+                  </Link>
 
-                      return (
-                        <div
-                          key={column.id}
-                          className="ega-nav__mega-group"
-                          data-active={isActive}
-                          onPointerEnter={() => setActiveMegaColumnId(column.id)}
-                          onFocusCapture={() => setActiveMegaColumnId(column.id)}
-                        >
-                          <a
-                            href={column.href}
-                            className="ega-nav__mega-tab"
+                  <div
+                    className="ega-nav__mega-panel"
+                    data-open={isOpen}
+                    data-layout={layout}
+                    onPointerEnter={clearCloseTimer}
+                  >
+                    <div className="ega-nav__mega-strip">
+                      {columns.map((column) => {
+                        const isActive = activeColumn?.id === column.id;
+
+                        return (
+                          <div
+                            key={column.id}
+                            className="ega-nav__mega-group"
                             data-active={isActive}
-                            target={column.target}
-                            rel={column.target === "_blank" ? "noreferrer" : undefined}
+                            onPointerEnter={() => setActiveMegaColumnId(column.id)}
+                            onFocusCapture={() => setActiveMegaColumnId(column.id)}
                           >
-                            {column.label}
-                          </a>
+                            <a
+                              href={column.href}
+                              className="ega-nav__mega-tab"
+                              data-active={isActive}
+                              target={column.target}
+                              rel={column.target === "_blank" ? "noreferrer" : undefined}
+                            >
+                              {column.label}
+                            </a>
 
-                          {column.items?.length ? (
-                            <div className="ega-nav__mega-submenu" data-open={isActive}>
-                              <div className="ega-nav__mega-submenu-head">
-                                <span>{item.label}</span>
-                                <strong>{column.label}</strong>
-                              </div>
+                            {column.items?.length ? (
+                              <div className="ega-nav__mega-submenu" data-open={isActive}>
+                                <div className="ega-nav__mega-submenu-head">
+                                  <span>{item.label}</span>
+                                  <strong>{column.label}</strong>
+                                </div>
 
-                              <div className="ega-nav__mega-submenu-links">
-                                {column.items.map((subItem) => (
-                                  <a
-                                    key={subItem.id}
-                                    href={subItem.href}
-                                    className="ega-nav__mega-submenu-link"
-                                    target={subItem.target}
-                                    rel={subItem.target === "_blank" ? "noreferrer" : undefined}
-                                  >
-                                    {subItem.label}
-                                  </a>
-                                ))}
+                                <div className="ega-nav__mega-submenu-links">
+                                  {column.items.map((subItem) => (
+                                    <a
+                                      key={subItem.id}
+                                      href={subItem.href}
+                                      className="ega-nav__mega-submenu-link"
+                                      target={subItem.target}
+                                      rel={subItem.target === "_blank" ? "noreferrer" : undefined}
+                                    >
+                                      {subItem.label}
+                                    </a>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </nav>
+              );
+            })}
+          </nav>
 
-        <div
-          className="ega-header__actions"
-          onPointerEnter={closeMegaMenu}
-          onFocusCapture={closeMegaMenu}
-        >
-          <ButtonLink href={accountActionHref} label={accountActionLabel} />
+          <div
+            className="ega-header__actions"
+            onPointerEnter={closeMegaMenu}
+            onFocusCapture={closeMegaMenu}
+          >
+            <ButtonLink href={accountActionHref} label={accountActionLabel} />
+          </div>
         </div>
-      </div>
+      </header>
 
       <div className="ega-mobile-nav" data-open={mobileMenuOpen} aria-hidden={!mobileMenuOpen}>
         <div className="ega-mobile-nav__backdrop" onClick={closeMobileMenu} />
@@ -568,7 +576,7 @@ export function PublicNavbar({
           </div>
         </div>
       </div>
-    </header>
+    </>
   );
 }
 
